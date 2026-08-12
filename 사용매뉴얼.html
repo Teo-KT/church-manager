@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>교회관리 프로그램 사용 매뉴얼</title>
+<meta name="description" content="교적·재정·출결을 엑셀로 관리하는 한국어 오픈소스 교회 관리 프로그램 사용 매뉴얼 (22장).">
+<meta name="theme-color" content="#1f2d45">
+<link rel="canonical" href="https://teo-kt.github.io/church-manager/">
+<meta property="og:title" content="교회관리 프로그램 사용 매뉴얼">
+<meta property="og:description" content="교적 · 재정 · 출결. 설치 없이 실행되는 한국어 오픈소스.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://teo-kt.github.io/church-manager/">
+<meta property="og:image" content="https://teo-kt.github.io/church-manager/icon.png">
+<link rel="icon" href="icon.png">
 <style>
 :root{
   --navy:#1f2d45; --accent:#2f6fed; --accent2:#245ac4; --bg:#f4f6fa; --card:#fff;
@@ -35,8 +44,18 @@ main{flex:1;min-width:0;padding:0 46px 80px}
 .cover h1{font-size:34px;margin:18px 0 6px;letter-spacing:-1px}
 .cover p{color:#c3d3ee;font-size:15px}
 .cover .ver{display:inline-block;margin-top:16px;background:rgba(255,255,255,.15);padding:5px 16px;border-radius:20px;font-size:12.5px}
+.cover-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.cover-actions a{display:inline-block;padding:10px 18px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none}
+.cover-actions .p{background:#fff;color:#1f2d45}
+.cover-actions .g{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.toc-links{margin:18px 16px 0;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);font-size:12.5px}
+.toc-links a{display:block;color:#9eb0cc;padding:5px 4px !important;border-left:none !important;font-weight:600}
+.foot a{color:var(--accent);text-decoration:none;font-weight:700}
+#toc-btn{display:none;position:fixed;top:12px;left:12px;z-index:50;width:42px;height:42px;border:0;border-radius:10px;
+  background:var(--navy);color:#fff;font-size:20px;cursor:pointer;box-shadow:var(--shadow);align-items:center;justify-content:center}
+#toc-dim{display:none;position:fixed;inset:0;background:rgba(20,30,50,.45);z-index:40}
 
-h2{font-size:25px;margin:52px 0 8px;padding-top:16px;border-top:3px solid var(--navy);letter-spacing:-.5px}
+h2{font-size:25px;margin:52px 0 8px;padding-top:16px;border-top:3px solid var(--navy);letter-spacing:-.5px;scroll-margin-top:16px}
 h2:first-of-type{margin-top:10px}
 h2 .n{color:var(--accent);margin-right:8px}
 h3{font-size:18px;margin:30px 0 10px;color:var(--navy)}
@@ -130,10 +149,19 @@ kbd{background:#fff;border:1px solid #c3ccdc;border-bottom-width:2px;border-radi
   h3,h4{page-break-after:avoid} figure,table.doc,.box,pre{page-break-inside:avoid}
   .shot{box-shadow:none}
 }
-@media(max-width:1000px){#toc{display:none} main{padding:0 18px 60px}}
+@media(max-width:1000px){
+  #toc-btn{display:flex}
+  #toc{display:block;position:fixed;left:0;top:0;z-index:45;transform:translateX(-110%);transition:transform .2s ease}
+  #toc.open{transform:translateX(0)}
+  #toc-dim.on{display:block}
+  main{padding:0 18px 60px}
+  .cover{margin:0 -18px 28px;padding:48px 20px 32px}
+}
 </style>
 </head>
 <body>
+<button type="button" id="toc-btn" aria-label="목차 열기">☰</button>
+<div id="toc-dim"></div>
 <div id="wrap">
 <nav id="toc">
   <div class="brand"><img src="data:image/png;base64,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"><div><b>교회관리 프로그램</b><span>사용 매뉴얼</span></div></div>
@@ -165,6 +193,11 @@ kbd{background:#fff;border:1px solid #c3ccdc;border-bottom-width:2px;border-radi
   <div class="grp">부록</div>
   <a href="#s20">21. 문제 해결</a>
   <a href="#s21">22. 단축키·용어</a>
+  <div class="toc-links">
+    <a href="https://github.com/Teo-KT/church-manager/releases/latest">⬇ 프로그램 받기</a>
+    <a href="https://github.com/Teo-KT/church-manager">GitHub 저장소</a>
+    <a href="https://github.com/Teo-KT/church-manager/issues">이슈 · 문의</a>
+  </div>
 </nav>
 <main>
 
@@ -173,6 +206,10 @@ kbd{background:#fff;border:1px solid #c3ccdc;border-bottom-width:2px;border-radi
   <h1>교회관리 프로그램</h1>
   <p>교적 · 재정 · 출결을 한 곳에서 관리하는 오픈소스 프로그램</p>
   <div class="ver">사용 매뉴얼 v1.0 · 2026년</div>
+  <div class="cover-actions">
+    <a class="p" href="https://github.com/Teo-KT/church-manager/releases/latest/download/church-manager-windows-portable.zip">윈도우 포터블 받기</a>
+    <a class="g" href="https://github.com/Teo-KT/church-manager">GitHub 저장소</a>
+  </div>
 </div>
 
 <h2 id="s1"><span class="n">1</span>이 프로그램은</h2>
@@ -197,7 +234,8 @@ kbd{background:#fff;border:1px solid #c3ccdc;border-bottom-width:2px;border-radi
 
 <h3>2-1. 일반 사용자 (권장)</h3>
 <ol class="steps">
-<li><b>church-manager-windows-portable.zip</b> 파일을 받습니다.</li>
+<li><a href="https://github.com/Teo-KT/church-manager/releases/latest/download/church-manager-windows-portable.zip"><b>church-manager-windows-portable.zip</b></a> 을 받습니다.
+  (<a href="https://github.com/Teo-KT/church-manager/releases">Releases</a> 페이지에서도 받을 수 있습니다.)</li>
 <li>원하는 위치에 <b>압축을 풉니다.</b> (예: <code>C:\교회관리</code> 또는 바탕화면)
   <div class="box warn" style="margin:8px 0"><b>주의</b>압축을 풀지 않고 zip 안에서 바로 실행하면 동작하지 않습니다. 반드시 압축을 먼저 푸세요.</div></li>
 <li>폴더 안의 <b>실행.bat</b>을 더블클릭합니다. 잠시 후 프로그램 창이 열립니다.</li>
@@ -212,7 +250,7 @@ kbd{background:#fff;border:1px solid #c3ccdc;border-bottom-width:2px;border-radi
 cd church-manager
 pip install -r requirements.txt
 python program/server.py --desktop</code></pre>
-<p>자세한 내용은 저장소의 <code>README.md</code>를 참고하세요.</p>
+<p>자세한 내용은 <a href="https://github.com/Teo-KT/church-manager#readme">저장소 README</a>를 참고하세요.</p>
 
 <h3>2-3. 프로그램 종료</h3>
 <p>프로그램 창을 닫으면 자동으로 저장한 뒤 종료됩니다. 함께 열려 있는 검은 창은 프로그램이 실행 중임을 알려주는 창이며, 창을 닫으면 같이 종료됩니다.</p>
@@ -1125,29 +1163,44 @@ SC2000과 같은 3단계 분류입니다. <b>관</b>(큰 묶음: 주일헌금) �
 </table>
 
 <div class="box info"><b>도움이 더 필요하면</b>
-프로그램 폴더의 <code>사용설명서.md</code>에 요약본이 있고,
-개발자용 정보는 GitHub 저장소의 <code>README.md</code>에 있습니다.</div>
+프로그램 폴더의 <code>사용설명서.md</code>에 요약본이 있습니다.
+버그·개선 제안은 <a href="https://github.com/Teo-KT/church-manager/issues">GitHub Issues</a>로,
+개발자용 안내는 <a href="https://github.com/Teo-KT/church-manager#readme">README</a>를 보시면 됩니다.
+고지사항은 <a href="https://github.com/Teo-KT/church-manager/blob/main/NOTICE.md">NOTICE.md</a>에 있습니다.</div>
 
 <div class="foot">
 교회관리 프로그램 사용 매뉴얼 · v1.0<br>
-SC2000 백업과 호환되는 독립 구현 오픈소스 프로그램입니다.
+SC2000 백업과 호환되는 독립 구현 오픈소스 · <a href="https://github.com/Teo-KT/church-manager/blob/main/LICENSE">MIT</a><br>
+<a href="https://github.com/Teo-KT/church-manager">GitHub</a>
+ · <a href="https://github.com/Teo-KT/church-manager/releases/latest">다운로드</a>
+ · <a href="https://github.com/Teo-KT/church-manager/issues">이슈</a>
 </div>
 </main>
 </div>
 <script>
-// 스크롤에 따라 목차 표시
+const toc = document.getElementById('toc');
+const tocBtn = document.getElementById('toc-btn');
+const tocDim = document.getElementById('toc-dim');
+function closeToc(){ toc.classList.remove('open'); tocDim.classList.remove('on'); }
+tocBtn.addEventListener('click', ()=>{
+  const on = toc.classList.toggle('open');
+  tocDim.classList.toggle('on', on);
+});
+tocDim.addEventListener('click', closeToc);
+
 const links = [...document.querySelectorAll('#toc a')];
-const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+const secLinks = links.filter(a => (a.getAttribute('href')||'').startsWith('#'));
+const secs = secLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
 function sync(){
   let cur = 0;
   secs.forEach((s,i)=>{ if(s.getBoundingClientRect().top <= 120) cur = i; });
-  links.forEach((a,i)=>a.classList.toggle('on', i===cur));
+  secLinks.forEach((a,i)=>a.classList.toggle('on', i===cur));
 }
 document.addEventListener('scroll', sync, {passive:true});
 window.addEventListener('load', sync);
-links.forEach(a=>a.addEventListener('click', e=>{
+secLinks.forEach(a=>a.addEventListener('click', e=>{
   const t = document.querySelector(a.getAttribute('href'));
-  if(t){ e.preventDefault(); t.scrollIntoView({behavior:'smooth'}); history.replaceState(null,'',a.getAttribute('href')); }
+  if(t){ e.preventDefault(); t.scrollIntoView({behavior:'smooth'}); history.replaceState(null,'',a.getAttribute('href')); closeToc(); }
 }));
 </script>
 </body>
