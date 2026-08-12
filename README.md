@@ -45,7 +45,7 @@
 ## 개발자용 실행
 
 ```bash
-git clone https://github.com/<YOUR_ID>/church-manager.git
+git clone https://github.com/Teo-KT/church-manager.git
 cd church-manager
 pip install -r requirements.txt        # flask, openpyxl, dbfread, python-calamine
 python program/server.py               # 웹 모드 (브라우저)

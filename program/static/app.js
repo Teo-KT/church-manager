@@ -1930,7 +1930,7 @@ VIEWS.settings = async () => {
         ${setupWizardHTML(false)}
         <div class="mt16" style="border:2px solid var(--accent);border-radius:10px;padding:16px;background:#f7faff">
           <h4>📥 SC2000 백업 가져오기 (rar/zip)</h4>
-          <p class="muted mt8">옛 SC2000 프로그램의 백업 파일(예: B260705.rar)을 선택하면
+          <p class="muted mt8">옛 SC2000 프로그램의 백업 파일(예: B251231.rar)을 선택하면
           모든 자료를 읽어 엑셀 DB로 변환합니다. <b>현재 데이터는 자동으로 백업된 뒤 교체</b>됩니다.</p>
           <div class="toolbar mt8">
             <input type="file" id="impFile" accept=".rar,.zip">

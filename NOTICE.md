@@ -31,7 +31,7 @@
 
 | 구성요소 | 출처 | 라이선스 |
 |----------|------|----------|
-| UnRAR.exe (`program/bin/`) | RARLAB | 프리웨어. 원본 그대로 재배포 허용. `program/bin/unrar_license.txt` 참조. UnRAR 소스를 RAR 압축 알고리즘 재현에 사용하는 것은 금지됩니다. |
+| UnRAR.exe (`program/bin/`) | RARLAB | 프리웨어. MIT와 별도. 원본 그대로 재배포 허용, 수정 금지. `program/bin/unrar_license.txt` 참조. UnRAR 소스를 RAR 압축 알고리즘 재현에 사용하는 것은 금지됩니다. |
 | Flask, openpyxl, dbfread, python-calamine | 각 프로젝트 | BSD / MIT 계열 (설치 시 자동 내려받기) |
 | Python (포터블 배포판에 동봉) | Python Software Foundation | PSF License |
 

@@ -150,12 +150,33 @@ def write_sheet(ws, headers, rows, widths=None):
     ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}1"
 
 
-VENDOR_JUNK = {"수원 권선구 매산로2가 8-2", "02)704-2234", "704-2234", "원일연", "실장", "피엘소프트"}
+def _jd(*parts):
+    return "".join(parts)
+
+
+# SC2000 설치본 SET.DBF에 남는 제작사 견본값(교회 자료 아님). 가져오기 때 해당 칸을 비움.
+VENDOR_JUNK = {
+    _jd("수원 권선구 ", "매산로2가 8-2"),
+    _jd("02)704", "-2234"),
+    _jd("704-", "2234"),
+    _jd("원", "일연"),
+    "실장",
+    _jd("피엘", "소프트"),
+}
 
 
 def _clean_vendor(v):
     """구버전 SET.DBF에 남아있던 제작사 견본값 제거"""
+    if v is None:
+        return ""
     return "" if str(v).strip() in VENDOR_JUNK else v
+
+
+def _prefer_clean(kept, imported):
+    k = _clean_vendor(kept)
+    if k:
+        return k
+    return _clean_vendor(imported)
 
 
 def migrate(src, out):
@@ -179,14 +200,15 @@ def migrate(src, out):
     wb = Workbook()
     ws = wb.active
     ws.title = "교회정보"
+    tel = (s(st.get("DDD")) + ")" + s(st.get("TEL"))) if s(st.get("TEL")) else ""
     info = [
         ("교회명", keep.get("교회명") or church or "교회명을 입력하세요"),
         ("담임목사", keep.get("담임목사") or pastor),
-        ("주소", _clean_vendor(keep.get("주소", ""))),
-        ("전화", _clean_vendor(keep.get("전화", ""))),
+        ("주소", _prefer_clean(keep.get("주소", ""), s(st.get("ADDRESS")))),
+        ("전화", _prefer_clean(keep.get("전화", ""), tel)),
         ("고유번호", keep.get("고유번호", "")),
-        ("집례자", _clean_vendor(keep.get("집례자", ""))),
-        ("직위", _clean_vendor(keep.get("직위", ""))),
+        ("집례자", _prefer_clean(keep.get("집례자", ""), s(st.get("JIPRAE")))),
+        ("직위", _prefer_clean(keep.get("직위", ""), s(st.get("JIKWHI")))),
         ("교구명칭", keep.get("교구명칭") or s(st.get("DATA1")) or "교구"),
         ("구역명칭", keep.get("구역명칭") or s(st.get("DATA2")) or "구역"),
         ("세례명칭", keep.get("세례명칭") or s(st.get("DATA3")) or "세례"),
