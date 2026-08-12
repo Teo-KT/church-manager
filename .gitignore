@@ -1,0 +1,24 @@
+# 교회 데이터 (개인정보 - 절대 커밋 금지)
+데이터/
+백업/
+보고서/
+DB/
+실행로그.txt
+.session_key
+program/.deps_ok
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+
+# 포터블 배포용 파이썬
+python/
+
+# 개인 계정 정보가 담긴 도우미 파일 (공개 저장소에 올리지 않음)
+GitHub에 올리기.bat
+
+# 기타
+*.zip
+*.rar
+.DS_Store

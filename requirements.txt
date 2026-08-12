@@ -1,0 +1,6 @@
+flask
+openpyxl
+dbfread
+python-calamine
+pywebview
+unrar-cffi

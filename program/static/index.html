@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>교회관리 프로그램</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" type="image/x-icon" href="/static/icon.ico">
+<link rel="icon" type="image/png" sizes="256x256" href="/static/icon-256.png">
+<link rel="apple-touch-icon" href="/static/icon-256.png">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-icon">⛪</div>
+      <div>
+        <div class="brand-name" id="churchName">교회관리</div>
+        <div class="brand-sub">통합 관리 프로그램</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <a href="#dashboard" data-view="dashboard"><span class="ni">🏠</span>대시보드</a>
+      <div class="nav-group">재정</div>
+      <a href="#entry" data-view="entry"><span class="ni">✏️</span>수입·지출 입력</a>
+      <a href="#ledger" data-view="ledger"><span class="ni">📒</span>금전출납부</a>
+      <a href="#accounts" data-view="accounts"><span class="ni">🗂️</span>계정과목·예산</a>
+      <a href="#books" data-view="books"><span class="ni">📚</span>장부관리</a>
+      <div class="nav-group">교적</div>
+      <a href="#members" data-view="members"><span class="ni">👥</span>교인관리</a>
+      <a href="#family" data-view="family"><span class="ni">🏘️</span>가족·구역</a>
+      <a href="#attendance" data-view="attendance"><span class="ni">✅</span>출결관리</a>
+      <a href="#pastoral" data-view="pastoral"><span class="ni">🕊️</span>심방·이력·기도</a>
+      <a href="#org" data-view="org"><span class="ni">🏛️</span>조직관리</a>
+      <div class="nav-group">통계</div>
+      <a href="#finstats" data-view="finstats"><span class="ni">📈</span>재정통계</a>
+      <a href="#memstats" data-view="memstats"><span class="ni">📊</span>교인·출석통계</a>
+      <div class="nav-group">출력</div>
+      <a href="#reports" data-view="reports"><span class="ni">🖨️</span>보고서 센터</a>
+      <div class="nav-group">기초자료</div>
+      <a href="#settings" data-view="settings"><span class="ni">⚙️</span>설정·코드·비품</a>
+    </nav>
+    <div class="sidebar-foot">
+      <button class="btn btn-ghost btn-sm" onclick="doBackup()">💾 데이터 백업</button>
+      <div id="userFoot" style="margin-top:8px"></div>
+    </div>
+  </aside>
+  <div id="main">
+    <header id="topbar">
+      <div id="pageTitle">대시보드</div>
+      <div class="topbar-right">
+        <span id="topbarBook">
+          <label class="book-label">장부</label>
+          <select id="globalBook" onchange="onGlobalBook(this.value)"></select>
+        </span>
+        <span id="todayLabel"></span>
+      </div>
+    </header>
+    <main id="content"></main>
+  </div>
+</div>
+<div id="modalWrap" class="hidden">
+  <div id="modalBox">
+    <div id="modalHead"><span id="modalTitle"></span><button class="modal-x" onclick="closeModal()">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+<!-- EOF-index -->
+</body>
+</html>
