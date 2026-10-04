@@ -1,68 +1,112 @@
 @echo off
-chcp 65001 >nul
-title 교회관리 프로그램
+rem Church Manager launcher — Windows 7 / 8 / 10 / 11
+setlocal EnableExtensions
 cd /d "%~dp0"
-set LOG=실행로그.txt
-echo ===== 실행 시작 %date% %time% ===== > "%LOG%"
+set "LOG=%~dp0실행로그.txt"
+set "PY="
+set "MODE=--desktop"
 
-rem ---- 동봉된 파이썬 우선 (포터블) ----
+> "%LOG%" echo ===== start %date% %time% =====
+
+rem Prefer UTF-8 console; ignore failure on very old systems
+chcp 65001 >nul 2>nul
+
+rem ---- 1) Bundled Python (portable) ----
 if exist "%~dp0python\python.exe" (
-    set PY="%~dp0python\python.exe"
-    goto run
+  "%~dp0python\python.exe" -V >> "%LOG%" 2>&1
+  if not errorlevel 1 (
+    set "PY=%~dp0python\python.exe"
+    goto have_python
+  )
+  >> "%LOG%" echo bundled python failed to start
 )
 
-rem ---- 시스템 파이썬 ----
-set PY=
-py -3 -V >nul 2>nul && set PY=py -3
-if not defined PY ( python -V >nul 2>nul && set PY=python )
-if not defined PY ( python3 -V >nul 2>nul && set PY=python3 )
+rem ---- 2) System Python 3.8+ ----
+where py >nul 2>nul
+if not errorlevel 1 (
+  for %%V in (3.12 3.11 3.10 3.9 3.8) do (
+    if not defined PY (
+      py -%%V -V >nul 2>nul
+      if not errorlevel 1 set "PY=py -%%V"
+    )
+  )
+)
+if not defined PY (
+  where python >nul 2>nul
+  if not errorlevel 1 set "PY=python"
+)
+if not defined PY (
+  where python3 >nul 2>nul
+  if not errorlevel 1 set "PY=python3"
+)
 if not defined PY goto nopython
-%PY% -V >> "%LOG%" 2>&1
 
-rem ---- 구성요소 확인은 최초 1회만 (이후엔 바로 실행 = 빠른 시작) ----
+%PY% -V >> "%LOG%" 2>&1
+if errorlevel 1 goto nopython
+
+rem Reject Python older than 3.8
+%PY% -c "import sys; raise SystemExit(0 if sys.version_info>=(3,8) else 1)" >> "%LOG%" 2>&1
+if errorlevel 1 goto oldpython
+
+:have_python
+rem On Windows 7 / Server 2008 R2 prefer browser mode (no WebView2)
+for /f "tokens=2 delims=[]" %%A in ('ver') do set "VERSTR=%%A"
+echo %VERSTR% | find "6.1." >nul
+if not errorlevel 1 set "MODE=--browser"
+echo %VERSTR% | find "6.0." >nul
+if not errorlevel 1 set "MODE=--browser"
+
+rem First-run dependency install (system Python only; portable already has packages)
 if exist "%~dp0program\.deps_ok" goto run
-%PY% -c "import flask, openpyxl, dbfread" >nul 2>nul
-if errorlevel 1 (
-    echo 프로그램 구성요소를 설치하는 중입니다. 잠시만 기다려 주세요...
-    %PY% -m pip install flask openpyxl dbfread >> "%LOG%" 2>&1
-    %PY% -c "import flask, openpyxl, dbfread" >nul 2>nul
-    if errorlevel 1 goto pipfail
+if exist "%~dp0python\python.exe" (
+  echo ok> "%~dp0program\.deps_ok"
+  goto run
 )
-rem 선택 구성요소(속도·앱창·RAR) - 실패해도 계속
-%PY% -m pip install python-calamine pywebview unrar-cffi >> "%LOG%" 2>&1
-echo ok > "%~dp0program\.deps_ok"
+echo Installing required packages. Please wait...
+%PY% -m pip install "flask==3.0.3" "werkzeug==3.0.6" "openpyxl==3.1.5" "dbfread==2.0.7" "jinja2==3.1.4" "markupsafe==2.1.5" >> "%LOG%" 2>&1
+%PY% -c "import flask, openpyxl, dbfread" >> "%LOG%" 2>&1
+if errorlevel 1 goto pipfail
+echo ok> "%~dp0program\.deps_ok"
 
 :run
 echo.
-echo  교회관리 프로그램을 시작합니다. 잠시만 기다려 주세요...
-echo  (앱 창을 닫으면 프로그램이 종료됩니다)
+echo  Starting Church Manager...
+echo  (Close the app window or browser tab when finished)
 echo.
-%PY% program\server.py --desktop >> "%LOG%" 2>&1
+%PY% program\server.py %MODE% >> "%LOG%" 2>&1
 if errorlevel 1 goto crashed
 exit /b 0
 
 :crashed
 echo.
-echo  [문제 발생] 프로그램이 정상 종료되지 않았습니다.
-echo  잠시 후 열리는 실행로그.txt 내용을 확인해 주세요.
+echo  [Error] The program did not exit normally.
+echo  Opening 실행로그.txt ...
 del "%~dp0program\.deps_ok" >nul 2>nul
-start notepad "%LOG%"
+start "" notepad "%LOG%"
 pause
 exit /b 1
 
 :pipfail
 echo.
-echo  [문제 발생] 구성요소 설치에 실패했습니다. (인터넷 연결을 확인하세요)
-start notepad "%LOG%"
+echo  [Error] Package install failed. Check internet connection.
+start "" notepad "%LOG%"
+pause
+exit /b 1
+
+:oldpython
+echo.
+echo  [안내] Python 3.8 이상이 필요합니다.
+echo  포터블 zip(church-manager-windows-portable.zip)을 사용하거나
+echo  https://www.python.org/downloads/release/python-3810/ 에서 3.8.10 을 설치하세요.
+echo  (Windows 7 은 Python 3.9 이상이 동작하지 않습니다)
 pause
 exit /b 1
 
 :nopython
 echo.
-echo  [안내] 이 컴퓨터에서 Python을 찾지 못했습니다.
-echo  1. https://www.python.org/downloads/ 에서 Python 설치
-echo  2. 설치 첫 화면에서 "Add python.exe to PATH" 반드시 체크
-echo  3. 설치 후 이 파일을 다시 더블클릭
-echo.
+echo  [안내] Python 을 찾지 못했습니다.
+echo  1. 포터블 배포본을 쓰거나
+echo  2. Python 3.8.10 설치 (Windows 7 포함) 후 PATH 에 추가
+echo     https://www.python.org/downloads/release/python-3810/
 pause
 exit /b 1

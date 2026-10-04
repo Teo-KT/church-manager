@@ -929,22 +929,69 @@ def _run_server_thread():
     return t
 
 
+def _windows_version():
+    """(major, minor) e.g. Win7=(6,1). Non-Windows → (0,0)."""
+    if sys.platform != "win32":
+        return (0, 0)
+    try:
+        v = sys.getwindowsversion()
+        return (int(v.major), int(v.minor))
+    except Exception:
+        return (0, 0)
+
+
+def _is_legacy_windows():
+    """Windows 7 / 8 / Server 2008~2012 계열 — WebView2 없는 환경이 많음"""
+    maj, minor = _windows_version()
+    return maj > 0 and (maj < 6 or (maj == 6 and minor <= 3))
+
+
 def _find_app_browser():
-    """엣지/크롬 실행파일 탐색 (앱 모드 창용)"""
+    """엣지/크롬 실행파일 탐색 (앱 모드 창용). Win7은 IE도 후보."""
     import shutil as sh
     cands = []
     for env in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
         base = os.environ.get(env)
         if base:
-            cands += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
-                      os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
-    for name in ("msedge", "chrome", "chromium", "chromium-browser"):
-        p = sh.which(name)
-        if p:
-            cands.append(p)
+            cands += [
+                os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"),
+                os.path.join(base, "Internet Explorer", "iexplore.exe"),
+            ]
+    windir = os.environ.get("WINDIR", r"C:\Windows")
+    cands.append(os.path.join(windir, "System32", "iexplore.exe"))
+    cands.append(os.path.join(windir, "iexplore.exe"))
+    which = getattr(sh, "which", None)
+    if which:
+        for name in ("msedge", "chrome", "chromium", "chromium-browser", "iexplore"):
+            p = which(name)
+            if p:
+                cands.append(p)
     for c in cands:
-        if os.path.exists(c):
+        if c and os.path.exists(c):
             return c
+    return None
+
+
+def _open_in_browser(url):
+    """가능하면 Chromium 계열 앱모드, 아니면 IE/기본 브라우저."""
+    browser = _find_app_browser()
+    if browser:
+        name = os.path.basename(browser).lower()
+        try:
+            import subprocess, tempfile
+            if name in ("msedge.exe", "chrome.exe", "chromium.exe"):
+                profile = os.path.join(tempfile.gettempdir(), "church_app_profile")
+                return subprocess.Popen([
+                    browser, "--app=%s" % url, "--user-data-dir=%s" % profile,
+                    "--no-first-run", "--no-default-browser-check",
+                    "--window-size=1320,860",
+                ])
+            # Internet Explorer / other
+            return subprocess.Popen([browser, url])
+        except Exception:
+            pass
+    webbrowser.open(url)
     return None
 
 
@@ -985,8 +1032,33 @@ def _apply_windows_icon(title="교회관리 프로그램"):
     threading.Thread(target=worker, daemon=True).start()
 
 
+def run_browser():
+    """브라우저만 사용 (Windows 7 등 WebView2 없는 환경용)."""
+    if _already_running():
+        print("이미 실행 중인 프로그램이 있어 창만 엽니다.")
+        _open_in_browser(URL)
+        return
+    _run_server_thread()
+    print("브라우저에서 엽니다: %s" % URL)
+    proc = _open_in_browser(URL)
+    try:
+        if proc is not None:
+            proc.wait()
+        else:
+            print("이 검은 창을 닫으면 프로그램이 종료됩니다.")
+            threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+    errs = STORE.flush_all()
+    for e in errs:
+        print("[저장 오류]", e)
+
+
 def run_desktop():
-    """별도 앱 창으로 실행: pywebview(네이티브 창) → 엣지/크롬 앱모드 → 기본 브라우저"""
+    """별도 앱 창: pywebview → 엣지/크롬 앱모드 → IE/기본 브라우저.
+    Windows 7 계열은 처음부터 브라우저 경로를 씁니다."""
+    if _is_legacy_windows() or "--browser" in sys.argv:
+        return run_browser()
     if sys.platform == "win32":
         try:
             import ctypes
@@ -998,7 +1070,7 @@ def run_desktop():
     else:
         _run_server_thread()
     try:
-        import webview  # pywebview
+        import webview  # pywebview (optional; often missing on Win7)
         webview.create_window("교회관리 프로그램", URL, width=1320, height=860,
                               min_size=(1024, 700))
         _apply_windows_icon()
@@ -1007,21 +1079,16 @@ def run_desktop():
         except TypeError:
             webview.start()
     except Exception:
-        browser = _find_app_browser()
-        if browser:
-            import subprocess, tempfile
-            profile = os.path.join(tempfile.gettempdir(), "church_app_profile")
-            p = subprocess.Popen([browser, f"--app={URL}", f"--user-data-dir={profile}",
-                                  "--no-first-run", "--no-default-browser-check",
-                                  f"--window-size=1320,860"])
-            p.wait()
-        else:
-            webbrowser.open(URL)
-            print("앱 창을 열 수 없어 기본 브라우저로 실행합니다. 이 창을 닫으면 종료됩니다.")
-            try:
+        print("네이티브 창을 쓸 수 없어 브라우저로 실행합니다.")
+        proc = _open_in_browser(URL)
+        try:
+            if proc is not None:
+                proc.wait()
+            else:
+                print("이 검은 창을 닫으면 프로그램이 종료됩니다.")
                 threading.Event().wait()
-            except KeyboardInterrupt:
-                pass
+        except KeyboardInterrupt:
+            pass
     errs = STORE.flush_all()
     for e in errs:
         print("[저장 오류]", e)
@@ -1048,13 +1115,16 @@ if __name__ == "__main__":
     import atexit
     atexit.register(STORE.flush_all)
     ensure_data_files()
-    if "--desktop" in sys.argv:
+    if "--browser" in sys.argv:
+        print("교회관리 프로그램을 시작합니다... (브라우저 모드)")
+        run_browser()
+    elif "--desktop" in sys.argv:
         print("교회관리 프로그램을 시작합니다...")
         run_desktop()
     else:
         if "--no-browser" not in sys.argv:
             threading.Timer(0.8, open_browser).start()
-        print(f"교회관리 프로그램이 시작되었습니다: {URL}")
+        print("교회관리 프로그램이 시작되었습니다: %s" % URL)
         print("이 창을 닫으면 프로그램이 종료됩니다.")
         app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)
 # EOF-server

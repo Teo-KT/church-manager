@@ -37,23 +37,29 @@
 
 ## 설치 (일반 사용자 · 윈도우)
 
+**지원 OS:** Windows 7 / 8 / 10 / 11 (32·64비트). 포터블에 **Python 3.8.10(32비트)** 을 동봉합니다.  
+Windows 7에서는 최신 Edge/WebView2 대신 **브라우저 모드**로 실행됩니다. Chrome 109 또는 Firefox가 있으면 가장 안정적입니다.
+
 1. [Releases](../../releases)에서 `church-manager-windows-portable.zip` 다운로드
 2. 원하는 위치에 **압축 해제** (zip 안에서 바로 실행하면 동작하지 않습니다)
 3. `실행.bat` 더블클릭 — 첫 실행 시 빈 데이터 파일이 자동 생성됩니다
 4. 로그인: `pastor` / `pastor` → **[설정 → 사용자]에서 비밀번호를 즉시 변경하세요**
 5. 처음 시작하기 화면에서 **엑셀 서식**을 내려받아 채우고 올리면 기본자료 준비 완료
 
+> Windows 7에서 화면이 안 뜨면 Chrome(또는 Firefox)을 설치한 뒤 `실행.bat`을 다시 실행하세요.  
+> 시스템 Python을 쓸 경우 **3.8 이상**이 필요합니다. (Windows 7은 공식으로 3.8까지만 지원)
+
 ## 개발자용 실행
 
 ```bash
 git clone https://github.com/Teo-KT/church-manager.git
 cd church-manager
-pip install -r requirements.txt        # flask, openpyxl, dbfread, python-calamine
+pip install -r requirements.txt        # flask 3.0 + openpyxl + dbfread (Python 3.8+)
 python program/server.py               # 웹 모드 (브라우저)
-python program/server.py --desktop     # 앱 창 모드
-python tools/api_test.py               # 통합 테스트 (75개 항목, 데이터 사본으로 실행)
+python program/server.py --desktop     # 앱 창 모드 (Win10+)
+python program/server.py --browser     # 브라우저 모드 (Win7 권장)
+python tools/api_test.py               # 통합 테스트 (데이터 사본으로 실행)
 ```
-
 선택 의존성: `pywebview`(네이티브 창), `unrar-cffi`(RAR — 동봉 UnRAR.exe가 있으면 불필요)
 
 ## 구조
