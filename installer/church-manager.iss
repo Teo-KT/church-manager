@@ -72,7 +72,7 @@ Type: filesandordirs; Name: "{app}\program\__pycache__"
 Type: filesandordirs; Name: "{app}\python"
 
 [Messages]
-korean.FinishedLabel=설치를 마쳤습니다. 처음 실행하면 아이디 pastor / 비밀번호 pastor 로 로그인한 뒤 새 비밀번호로 바꾸세요.%n%n교회 자료(데이터·백업 폴더)는 프로그램을 제거해도 지워지지 않습니다.
+korean.FinishedLabel=설치를 마쳤습니다. 담당자에게 받은 아이디로 로그인한 뒤 새 비밀번호로 바꾸세요.%n%n교회 자료(데이터·백업 폴더)는 프로그램을 제거해도 지워지지 않습니다.
 
 [Code]
 function NextButtonClick(CurPageID: Integer): Boolean;
