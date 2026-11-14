@@ -1,24 +1,26 @@
-# 교회 데이터 (개인정보 - 절대 커밋 금지)
+# 교회 실제 자료 — 절대 저장소에 넣지 않음
 데이터/
 백업/
 보고서/
-DB/
-실행로그.txt
-.session_key
-program/.deps_ok
+DB/*.rar
+DB/*.zip
+*.rar
+_개발전보관/
+SC2000/
 
-# 파이썬
+# 동봉 런타임 (tools/build_portable.ps1 로 생성)
+python/
+dist/
+
+# 실행 부산물
+실행로그.txt
+program/.deps_ok
 __pycache__/
 *.pyc
-.venv/
+.pytest_cache/
+~$*.xlsx
 
-# 포터블 배포용 파이썬
-python/
-
-# 개인 계정 정보가 담긴 도우미 파일 (공개 저장소에 올리지 않음)
-GitHub에 올리기.bat
-
-# 기타
-*.zip
-*.rar
-.DS_Store
+# 교회별 작업 문서 (실제 자료 통계 포함)
+개발계획.md
+배포안내/
+*.lnk
