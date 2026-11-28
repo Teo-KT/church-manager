@@ -13,6 +13,7 @@ import util
 import finance
 import bulk
 import reports
+import printview
 import importer
 import setup_excel
 
@@ -59,6 +60,12 @@ def ok(**kw):
 
 def body():
     return request.get_json(silent=True) or {}
+
+
+def html_page(text, code=200):
+    resp = app.response_class(text, status=code, mimetype="text/html")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.errorhandler(Exception)
@@ -193,6 +200,7 @@ RULES = [
     ({"GET"}, "/api/reports/list", {"reports"} | FIN | MEM),
     ({"POST"}, "/api/reports/", "check"),
     ({"GET"}, "/download/", "check"),
+    ({"GET"}, "/print/", "check"),
     ({"GET"}, "/api/rows/심방", PASTORAL),
     ({"GET"}, "/api/rows/기도", PASTORAL),
     ({"GET"}, "/api/rows/이력", PASTORAL | {"org"}),
@@ -226,11 +234,13 @@ def rule_for(method, path):
 @app.before_request
 def auth_gate():
     p = request.path
-    if not (p.startswith("/api/") or p.startswith("/download/") or p.startswith("/photo/")):
+    if not (p.startswith("/api/") or p.startswith("/download/") or p.startswith("/photo/") or p.startswith("/print/")):
         return
     if p in OPEN:
         return
     if not session.get("아이디"):
+        if p.startswith("/print/"):
+            return html_page(printview.error_page("프로그램에 먼저 로그인해 주세요.", "로그인이 필요합니다"), 401)
         return err("로그인이 필요합니다", 401)
     if session.get("변경필요") and p not in ("/api/password", "/api/logout", "/api/flush"):
         if request.method != "GET":
@@ -1520,6 +1530,24 @@ def report_open():
     if sys.platform == "win32":
         os.startfile(path)  # noqa
     return ok()
+
+
+@app.route("/print/<path:fname>")
+def report_print(fname):
+    """보고서 인쇄 화면 — 같은 엑셀 파일을 A4 쪽으로 나눠 보여 주고 바로 인쇄"""
+    fname = os.path.basename(fname)
+    rtype = reports.type_of_file(fname)
+    if not is_master() and (rtype is None or not report_allowed(rtype)):
+        return html_page(printview.error_page("이 보고서를 볼 권한이 없습니다."), 403)
+    path = os.path.join(REPORT_DIR, fname)
+    if not fname.endswith(".xlsx") or not os.path.exists(path):
+        return html_page(printview.error_page("파일이 없습니다. 보고서를 다시 만들어 주세요."), 404)
+    try:
+        page = printview.render(path, fname, STORE.setting("교회명", ""), embed=request.args.get("embed") == "1")
+    except Exception as e:
+        traceback.print_exc()
+        return html_page(printview.error_page(f"인쇄 화면을 만들지 못했습니다. 엑셀로 열어 인쇄해 주세요. ({e})"), 500)
+    return html_page(page)
 
 
 @app.route("/api/reports/folder", methods=["POST"])

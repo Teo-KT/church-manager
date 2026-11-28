@@ -24,3 +24,7 @@ __pycache__/
 개발계획.md
 배포안내/
 *.lnk
+
+# 개발 PC 전용 설정 (Claude Code 미리보기 서버 등)
+.claude/launch.json
+.claude/settings.local.json

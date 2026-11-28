@@ -385,21 +385,44 @@ async function genReport(rtype, params, label) {
   try {
     const r = await api("POST", `/api/reports/${rtype}`, params);
     t.remove();
-    reportReady(r.file);
+    printReport(r.file);          // 만들자마자 인쇄 미리보기 (엑셀 파일은 보고서 폴더에 함께 저장됨)
+    if (window.onReportMade) window.onReportMade();
     return r.file;
   } catch (e) { t.remove(); oops(e); }
 }
 function reportReady(file) {
-  const d = toast(`<div class="rep-done"><b>✓ 보고서가 만들어졌습니다</b><div class="muted">${esc(file)}</div>
-    <div class="rep-done-btns"><button class="btn-sm" data-act="open">${icon("excel")} 엑셀로 열기</button>
+  const d = toast(`<div class="rep-done"><b>✓ 파일이 만들어졌습니다</b><div class="muted">${esc(file)}</div>
+    <div class="rep-done-btns"><button class="btn-sm" data-act="print">${icon("print")} 인쇄 미리보기</button>
+    <button class="btn-sm btn-line" data-act="open">${icon("excel")} 엑셀로 열기</button>
     <a class="btn btn-sm btn-line" href="/download/${encodeURIComponent(file)}">내려받기</a></div></div>`, false, 15000);
+  d.querySelector("[data-act=print]").onclick = () => { d.remove(); printReport(file); };
   d.querySelector("[data-act=open]").onclick = () => openReport(file);
 }
 async function openReport(file) {
-  try { await api("POST", "/api/reports/open", { file }); toast("엑셀에서 여는 중… (인쇄는 엑셀의 [파일 → 인쇄])"); }
+  try { await api("POST", "/api/reports/open", { file }); toast("엑셀에서 여는 중…"); }
   catch (e) { location.href = "/download/" + encodeURIComponent(file); }
 }
+// ---------- 인쇄 미리보기 (A4 쪽 나눔 · 바로 인쇄) ----------
+function printReport(file) {
+  closePrint();
+  const w = document.createElement("div");
+  w.id = "printWrap";
+  w.innerHTML = `<div class="print-loading"><span class="spin"></span> 인쇄 화면을 준비하는 중…</div>
+    <iframe title="인쇄 미리보기" src="/print/${encodeURIComponent(file)}?embed=1"></iframe>`;
+  document.body.appendChild(w);
+  const f = w.querySelector("iframe");
+  f.onload = () => { w.classList.add("ready"); try { f.contentWindow.focus(); } catch (e) { } };
+  document.addEventListener("keydown", printEsc, true);
+}
+function printEsc(e) { if (e.key === "Escape" && $("#printWrap")) { e.preventDefault(); e.stopPropagation(); closePrint(); } }
+function closePrint() {
+  const w = $("#printWrap");
+  if (w) w.remove();
+  document.removeEventListener("keydown", printEsc, true);
+}
 window.genReport = genReport;
+window.printReport = printReport;
+window.closePrint = closePrint;
 
 // ---------- 시작 ----------
 async function startApp() {
