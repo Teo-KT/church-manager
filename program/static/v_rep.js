@@ -86,7 +86,7 @@ VIEWS.reports = async () => {
 
   $("#content").innerHTML = `
     <div class="tabs">${tabs.map(x => `<button class="${x === tab ? "on" : ""}" data-t="${x}">${x}</button>`).join("")}</div>
-    <div class="muted mb10">모든 보고서는 A4 인쇄 설정이 된 <b>엑셀 파일</b>로 만들어져 <b>보고서 폴더</b>에 저장됩니다. [엑셀로 열기]를 누른 뒤 엑셀에서 인쇄하세요.</div>
+    <div class="muted mb10">[만들기]를 누르면 <b>A4 인쇄 미리보기</b>가 바로 열립니다. 거기서 [인쇄하기]를 누르면 됩니다. 같은 내용의 <b>엑셀 파일</b>도 보고서 폴더에 함께 저장되니, 고쳐서 쓰려면 [엑셀로 열기]를 누르세요.</div>
     <div class="grid g3 rep-grid">${sections[tab]()}</div>
     <div class="card mt16"><h3>최근 만든 보고서 <span><button class="btn-line btn-sm" id="rFolder">${icon("folder")} 보고서 폴더 열기</button> <button class="btn-line btn-sm" id="rRefresh">새로고침</button></span></h3><div id="rList"></div></div>`;
   $$(".tabs button").forEach(b => b.onclick = () => { sessionStorage.setItem("repTab", b.dataset.t); route(); });
@@ -188,12 +188,16 @@ VIEWS.reports = async () => {
 
   const loadList = async () => {
     const r = await GET("/api/reports/list");
-    $("#rList").innerHTML = r.rows.length ? `<table class="tbl compact"><tbody>${r.rows.slice(0, 20).map(f => `
+    const box = $("#rList");
+    if (!box) return;
+    box.innerHTML = r.rows.length ? `<table class="tbl compact rep-list"><tbody>${r.rows.slice(0, 20).map(f => `
       <tr><td>${esc(f.파일)}</td><td class="cen muted nowrap">${f.시각}</td>
-      <td class="cen nowrap"><button class="btn-sm" data-open="${esc(f.파일)}">${icon("excel")} 열기</button> <a class="btn btn-line btn-sm" href="/download/${encodeURIComponent(f.파일)}">내려받기</a></td></tr>`).join("")}</tbody></table>`
+      <td class="acts"><button class="btn-sm" data-print="${esc(f.파일)}">${icon("print")} 인쇄</button><button class="btn-sm btn-line" data-open="${esc(f.파일)}">${icon("excel")} 엑셀</button><a class="btn btn-line btn-sm" href="/download/${encodeURIComponent(f.파일)}">내려받기</a></td></tr>`).join("")}</tbody></table>`
       : `<div class="empty">아직 만든 보고서가 없습니다</div>`;
-    $$("[data-open]").forEach(b => b.onclick = () => openReport(b.dataset.open));
+    $$("[data-print]", box).forEach(b => b.onclick = () => printReport(b.dataset.print));
+    $$("[data-open]", box).forEach(b => b.onclick = () => openReport(b.dataset.open));
   };
+  window.onReportMade = loadList;
   on("rRefresh", loadList);
   on("rFolder", async () => { try { await api("POST", "/api/reports/folder"); } catch (e) { oops(e); } });
   loadList();

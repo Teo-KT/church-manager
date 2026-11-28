@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """교회관리 프로그램 로컬 서버"""
-import os, sys, re, json, shutil, zipfile, tempfile, threading, traceback, webbrowser
+import os, sys, re, json, time, shutil, zipfile, tempfile, threading, traceback, webbrowser
 from datetime import date, datetime, timedelta
 from flask import Flask, jsonify, request, send_from_directory, send_file, session
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -13,10 +13,11 @@ import util
 import finance
 import bulk
 import reports
+import printview
 import importer
 import setup_excel
 
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.2.0"
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
 app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
@@ -59,6 +60,12 @@ def ok(**kw):
 
 def body():
     return request.get_json(silent=True) or {}
+
+
+def html_page(text, code=200):
+    resp = app.response_class(text, status=code, mimetype="text/html")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.errorhandler(Exception)
@@ -193,6 +200,7 @@ RULES = [
     ({"GET"}, "/api/reports/list", {"reports"} | FIN | MEM),
     ({"POST"}, "/api/reports/", "check"),
     ({"GET"}, "/download/", "check"),
+    ({"GET"}, "/print/", "check"),
     ({"GET"}, "/api/rows/심방", PASTORAL),
     ({"GET"}, "/api/rows/기도", PASTORAL),
     ({"GET"}, "/api/rows/이력", PASTORAL | {"org"}),
@@ -226,11 +234,13 @@ def rule_for(method, path):
 @app.before_request
 def auth_gate():
     p = request.path
-    if not (p.startswith("/api/") or p.startswith("/download/") or p.startswith("/photo/")):
+    if not (p.startswith("/api/") or p.startswith("/download/") or p.startswith("/photo/") or p.startswith("/print/")):
         return
     if p in OPEN:
         return
     if not session.get("아이디"):
+        if p.startswith("/print/"):
+            return html_page(printview.error_page("프로그램에 먼저 로그인해 주세요.", "로그인이 필요합니다"), 401)
         return err("로그인이 필요합니다", 401)
     if session.get("변경필요") and p not in ("/api/password", "/api/logout", "/api/flush"):
         if request.method != "GET":
@@ -1522,6 +1532,24 @@ def report_open():
     return ok()
 
 
+@app.route("/print/<path:fname>")
+def report_print(fname):
+    """보고서 인쇄 화면 — 같은 엑셀 파일을 A4 쪽으로 나눠 보여 주고 바로 인쇄"""
+    fname = os.path.basename(fname)
+    rtype = reports.type_of_file(fname)
+    if not is_master() and (rtype is None or not report_allowed(rtype)):
+        return html_page(printview.error_page("이 보고서를 볼 권한이 없습니다."), 403)
+    path = os.path.join(REPORT_DIR, fname)
+    if not fname.endswith(".xlsx") or not os.path.exists(path):
+        return html_page(printview.error_page("파일이 없습니다. 보고서를 다시 만들어 주세요."), 404)
+    try:
+        page = printview.render(path, fname, STORE.setting("교회명", ""), embed=request.args.get("embed") == "1")
+    except Exception as e:
+        traceback.print_exc()
+        return html_page(printview.error_page(f"인쇄 화면을 만들지 못했습니다. 엑셀로 열어 인쇄해 주세요. ({e})"), 500)
+    return html_page(page)
+
+
 @app.route("/api/reports/folder", methods=["POST"])
 def report_folder():
     if sys.platform == "win32":
@@ -1778,27 +1806,125 @@ def cleanup_reports(days=90):
 
 
 # ================= 실행 =================
-def _run_server_thread():
-    t = threading.Thread(target=lambda: app.run(host="127.0.0.1", port=PORT, threaded=True,
-                                                debug=False, use_reloader=False), daemon=True)
-    t.start()
-    import urllib.request, time
-    for _ in range(80):
-        try:
-            urllib.request.urlopen(URL + "/api/ping", timeout=1)
-            return t
-        except Exception:
-            time.sleep(0.25)
-    return t
+PORT_FILE = os.path.join(BASE, ".port")      # 실제로 잡은 포트 (8399가 막힌 PC에서는 다음 번호)
+PORT_TRIES = 20
+_LAST_HIT = [0.0]                            # 화면에서 마지막으로 요청이 온 시각 (브라우저 창 모드의 종료 판단)
+
+
+@app.before_request
+def _touch_last_hit():
+    _LAST_HIT[0] = time.time()
+
+
+def _ping(port, timeout=1.0):
+    """그 포트에 이 프로그램이 떠 있는지 (/api/ping 이 버전을 돌려주는지)"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        return bool(d.get("ok")) and "version" in d
+    except Exception:
+        return False
+
+
+def _port_busy(port):
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _set_port(port):
+    global PORT, URL
+    PORT, URL = port, f"http://127.0.0.1:{port}"
 
 
 def _already_running():
-    import urllib.request
+    """이미 실행 중인 이 프로그램이 있으면 그 포트로 URL 을 맞추고 True"""
+    cands = []
     try:
-        urllib.request.urlopen(URL + "/api/ping", timeout=1)
-        return True
+        with open(PORT_FILE, encoding="utf-8") as f:
+            cands.append(int(f.read().strip()))
     except Exception:
-        return False
+        pass
+    cands.append(PORT)
+    for p in dict.fromkeys(cands):
+        if _ping(p):
+            _set_port(p)
+            return True
+    return False
+
+
+def _start_server():
+    """창을 열기 전에 포트를 확실히 잡고 서버를 띄운다.
+    8399가 다른 프로그램에 쓰이거나 Windows가 막아 둔 범위(Hyper-V 등)면 다음 번호를 쓴다."""
+    from werkzeug.serving import make_server
+    srv, errors, base = None, [], PORT
+    for p in range(base, base + PORT_TRIES):
+        if _port_busy(p):
+            errors.append(f"{p}: 다른 프로그램이 사용 중")
+            continue
+        try:
+            srv = make_server("127.0.0.1", p, app, threaded=True)
+            break
+        except OSError as e:
+            errors.append(f"{p}: {e}")
+    if srv is None:
+        raise RuntimeError("프로그램 서버를 열 포트를 찾지 못했습니다.\n" + "\n".join(errors[-5:]))
+    if errors:
+        print("포트를 바꿔 실행합니다:", "; ".join(errors))
+    _set_port(srv.server_port)
+    try:
+        with open(PORT_FILE, "w", encoding="utf-8") as f:
+            f.write(str(PORT))
+    except OSError:
+        pass
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    for _ in range(40):
+        if _ping(PORT):
+            break
+        time.sleep(0.25)
+    print(f"서버 시작: {URL}")
+    return srv
+
+
+def _show_start_error(msg):
+    """서버를 못 띄웠을 때 브라우저의 '연결할 수 없음' 대신 이유와 로그 위치를 보여 준다"""
+    import html as _h
+    log = os.path.join(BASE, "실행로그.txt")
+    page = (f"<!DOCTYPE html><html lang='ko'><meta charset='utf-8'><title>교회관리 프로그램을 시작하지 못했습니다</title>"
+            f"<body style=\"font-family:'Malgun Gothic',sans-serif;background:#f1f4f9;margin:0;padding:48px\">"
+            f"<div style='max-width:640px;margin:auto;background:#fff;border-radius:14px;padding:28px 32px;"
+            f"box-shadow:0 8px 30px rgba(20,30,60,.12)'><h2 style='margin-top:0'>프로그램을 시작하지 못했습니다</h2>"
+            f"<pre style='white-space:pre-wrap;background:#f5f6f8;padding:12px;border-radius:8px'>{_h.escape(str(msg))}</pre>"
+            f"<p>컴퓨터를 다시 켠 뒤 다시 실행해 보세요. 그래도 안 되면 아래 파일을 담당자에게 보내 주세요.</p>"
+            f"<p><b>{_h.escape(log)}</b></p></div></body></html>")
+    try:
+        path = os.path.join(tempfile.gettempdir(), "교회관리_시작오류.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(page)
+        if sys.platform == "win32":
+            os.startfile(path)  # noqa
+        else:
+            webbrowser.open("file://" + path)
+    except Exception:
+        traceback.print_exc()
+
+
+def _serve_with_browser(idle_limit=600, checks=6, interval=10):
+    """브라우저 창으로 실행하고, 화면이 열려 있는 동안 서버를 유지한다.
+    엣지·크롬 실행 파일은 이미 떠 있는 같은 창에 일을 넘기고 곧바로 끝나기도 하므로
+    그 프로세스가 아니라 화면이 보내는 신호(/api/ping, 30초마다)로 창이 닫혔는지 판단한다.
+    절전에서 깨어난 직후를 위해 '신호 없음'이 여러 번 연달아 확인될 때만 끝낸다."""
+    _LAST_HIT[0] = time.time()
+    _open_in_browser(URL)
+    misses = 0
+    while True:
+        time.sleep(interval)
+        misses = misses + 1 if time.time() - _LAST_HIT[0] > idle_limit else 0
+        if misses >= checks:
+            print("화면이 닫혀 있어 프로그램을 끝냅니다.")
+            return
 
 
 def _find_app_browser():
@@ -1871,25 +1997,25 @@ def _apply_window_icon(title, tries=60):
         time.sleep(0.25)
 
 
-def _wait_proc(proc):
+def _start_or_explain():
     try:
-        if proc is not None:
-            proc.wait()
-        else:
-            print("이 창을 닫으면 프로그램이 종료됩니다.")
-            threading.Event().wait()
-    except KeyboardInterrupt:
-        pass
+        _start_server()
+        return True
+    except Exception as e:
+        traceback.print_exc()
+        _show_start_error(e)
+        return False
 
 
 def run_browser():
     if _already_running():
-        print("이미 실행 중인 프로그램이 있어 창만 엽니다.")
+        print(f"이미 실행 중인 프로그램이 있어 창만 엽니다: {URL}")
         _open_in_browser(URL)
         return
-    _run_server_thread()
+    if not _start_or_explain():
+        return
     print(f"브라우저에서 엽니다: {URL}")
-    _wait_proc(_open_in_browser(URL))
+    _serve_with_browser()
 
 
 def run_desktop():
@@ -1897,10 +2023,11 @@ def run_desktop():
         return run_browser()
     _set_app_id()
     if _already_running():
-        print("이미 실행 중인 프로그램이 있어 창만 엽니다.")
+        print(f"이미 실행 중인 프로그램이 있어 창만 엽니다: {URL}")
         _open_in_browser(URL)
         return
-    _run_server_thread()
+    if not _start_or_explain():
+        return
     try:
         import webview
         title = STORE.setting("교회명", "교회관리") + " 관리 프로그램"
@@ -1916,8 +2043,9 @@ def run_desktop():
         except TypeError:
             webview.start()
     except Exception as e:
-        print("앱 창을 열 수 없어 브라우저로 실행합니다:", e)
-        _wait_proc(_open_in_browser(URL))
+        print("앱 창을 열 수 없어 브라우저로 실행합니다:", repr(e))
+        traceback.print_exc()
+        _serve_with_browser()
 
 
 def ensure_data_files():
@@ -1950,6 +2078,11 @@ def _setup_log():
 if __name__ == "__main__":
     import atexit, logging
     _setup_log()
+    try:
+        import platform
+        print(f"Python {sys.version.split()[0]} · {platform.platform()} · {' '.join(sys.argv[1:])}")
+    except Exception:
+        pass
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     ensure_data_files()
     auto_backup_weekly()

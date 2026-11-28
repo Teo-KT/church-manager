@@ -439,3 +439,12 @@ tr.done-row td { opacity: .5; }
 .login-box { border-radius: 20px; padding: 38px 40px; }
 .login-box input, .login-box button { height: 46px; }
 .upOne { white-space: nowrap; }
+
+/* 인쇄 미리보기 (보고서 → A4 쪽, 바로 인쇄) */
+#printWrap { position: fixed; inset: 0; z-index: 150; background: #e7ebf1; animation: pop .14s ease; }
+#printWrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .12s; }
+#printWrap.ready iframe { opacity: 1; }
+#printWrap .print-loading { position: absolute; top: 45%; left: 0; right: 0; text-align: center; color: var(--sub); font-size: 14px; }
+#printWrap.ready .print-loading { display: none; }
+.rep-list td.acts { white-space: nowrap; text-align: right; }
+.rep-list td.acts .btn-sm { margin-left: 4px; }

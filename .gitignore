@@ -14,6 +14,7 @@ dist/
 
 # 실행 부산물
 실행로그.txt
+.port
 program/.deps_ok
 __pycache__/
 *.pyc
@@ -24,3 +25,7 @@ __pycache__/
 개발계획.md
 배포안내/
 *.lnk
+
+# 개발 PC 전용 설정 (Claude Code 미리보기 서버 등)
+.claude/launch.json
+.claude/settings.local.json

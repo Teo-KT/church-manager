@@ -2,7 +2,7 @@
 ; 만들기: powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 
 #define AppName "교회관리 프로그램"
-#define AppVer "2.1.2"
+#define AppVer "2.2.0"
 #define AppExe "python\pythonw.exe"
 
 [Setup]
@@ -70,6 +70,7 @@ Filename: "{app}\{#AppExe}"; Parameters: """{app}\program\server.py"" --desktop 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\program\__pycache__"
 Type: filesandordirs; Name: "{app}\python"
+Type: files; Name: "{app}\.port"
 
 [Messages]
 korean.FinishedLabel=설치를 마쳤습니다. 담당자에게 받은 아이디로 로그인한 뒤 새 비밀번호로 바꾸세요.%n%n교회 자료(데이터·백업 폴더)는 프로그램을 제거해도 지워지지 않습니다.
