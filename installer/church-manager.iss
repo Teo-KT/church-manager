@@ -2,7 +2,7 @@
 ; 만들기: powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 
 #define AppName "교회관리 프로그램"
-#define AppVer "2.1.2"
+#define AppVer "2.2.0"
 #define AppExe "python\pythonw.exe"
 
 [Setup]

@@ -17,7 +17,7 @@ import printview
 import importer
 import setup_excel
 
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.2.0"
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
 app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
