@@ -14,6 +14,7 @@ dist/
 
 # 실행 부산물
 실행로그.txt
+.port
 program/.deps_ok
 __pycache__/
 *.pyc

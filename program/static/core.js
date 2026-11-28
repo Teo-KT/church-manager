@@ -425,7 +425,10 @@ window.printReport = printReport;
 window.closePrint = closePrint;
 
 // ---------- 시작 ----------
+let heartbeat = null;
 async function startApp() {
+  // 브라우저 창 모드에서는 서버가 이 신호로 '화면이 열려 있음'을 안다 (창을 닫으면 몇 분 뒤 스스로 종료)
+  if (!heartbeat) heartbeat = setInterval(() => { fetch("/api/ping", { cache: "no-store" }).catch(() => { }); }, 30000);
   try {
     await refreshBoot();
     if (state.boot.경고 && state.boot.경고.length) toast("⚠ " + state.boot.경고.map(esc).join("<br>"), true, 9000);
