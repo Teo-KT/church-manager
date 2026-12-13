@@ -270,21 +270,49 @@ def learn_rules(yno, items):
     return n
 
 
+# 은행 메모에 흔히 쓰는 줄임말 → 찾아볼 계정 이름(앞에 있는 것부터)
+ACCOUNT_SYNONYMS = {
+    ("주정", "주일", "주일헌금", "주헌", "주일예배", "대예배", "주일정성", "정성"): ("주일헌금", "주일대예배", "주일예배", "대예배"),
+    ("감사",): ("감사헌금", "일반감사헌금", "일반감사"),
+    ("십일", "십일조헌금"): ("십일조",),
+    ("비전", "비전예배"): ("주일비전예배", "비전예배"),
+    ("생일", "생일감사"): ("생일감사헌금",),
+    ("심방", "심방감사"): ("심방감사헌금",),
+    ("첫열매",): ("첫열매감사헌금",),
+    ("성탄", "성탄절"): ("성탄감사헌금", "성탄절헌금"),
+    ("추수", "추수감사"): ("추수감사헌금",),
+    ("맥추", "맥추감사"): ("맥추감사헌금",),
+    ("부활", "부활절"): ("부활절헌금", "부활감사헌금"),
+    ("신년", "신년감사"): ("신년감사헌금",),
+}
+
+
 def guess_account(word, accs, gubun="수입"):
     w = _norm_name(word)
     if len(w) < 2:
         return None
     cand = [a for a in accs if a["구분"] == gubun]
-    exact = [a for a in cand if _norm_name(a["목"]) == w]
-    if len(exact) == 1:
-        return exact[0]
-    near = [a for a in cand if w in _norm_name(a["목"])]
-    if len(near) == 1:
-        return near[0]
-    for pref in (w + "헌금", "일반" + w + "헌금", w + "금"):
-        hit = [a for a in near if _norm_name(a["목"]) == pref]
-        if len(hit) == 1:
-            return hit[0]
+    by_name = {}
+    for a in cand:
+        by_name.setdefault(_norm_name(a["목"]), []).append(a)
+    bases = [w]
+    if w.endswith("헌금") and len(w) > 3:
+        bases.append(w[:-2])
+    for b in bases:
+        if len(by_name.get(b, [])) == 1:
+            return by_name[b][0]
+        near = [a for a in cand if b in _norm_name(a["목"])]
+        if len(near) == 1:
+            return near[0]
+        for pref in (b + "헌금", "일반" + b + "헌금", b + "금"):
+            if len(by_name.get(pref, [])) == 1:
+                return by_name[pref][0]
+    if gubun == "수입":
+        for keys, targets in ACCOUNT_SYNONYMS.items():
+            if any(b in keys for b in bases):
+                for t in targets:
+                    if len(by_name.get(_norm_name(t), [])) == 1:
+                        return by_name[_norm_name(t)][0]
     return None
 
 

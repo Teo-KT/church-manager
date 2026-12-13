@@ -86,7 +86,7 @@ VIEWS.entry = async () => {
       <div id="accBox" class="acc-scroll"></div>
     </div>
     <div class="card entry-main">
-      <div id="selAccLab" class="sel-acc">← 왼쪽에서 항목을 고르세요</div>
+      <div id="selAccLab" class="sel-acc">먼저 항목 목록에서 헌금·지출 항목을 고르세요</div>
       <div class="tabs"><button class="on" id="modeOne">한 건씩 입력</button><button id="modeBatch">명단 붙여넣기</button><button id="modeExcel">엑셀 파일로 올리기</button></div>
       <div id="paneExcel" class="hidden">
         <div class="upload-box">
@@ -94,11 +94,11 @@ VIEWS.entry = async () => {
             <a class="btn btn-line btn-sm" href="/api/fin/import/template?book=${yno}">${icon("excel")} 서식 내려받기</a></div>
           <div class="up-step"><span class="step-no">2</span><div><b>파일 고르기</b><div class="muted sm"><b>은행 입출금 내역</b>(인터넷뱅킹에서 받은 xls·xlsx·CSV 그대로) 또는 서식</div></div>
             <input type="file" id="upFile" accept=".xlsx,.xlsm,.xls,.csv,.htm,.html"></div>
-          <div class="up-step"><span class="step-no">3</span><div><b>미리보기</b><div class="muted sm">구분이 없으면 <select id="upGubun" class="sm"><option>수입</option><option>지출</option></select>, 계정이 없으면 <select id="upAcc" class="sm"></select></div></div>
-            <button id="upGo">미리보기</button></div>
+          <div class="up-step"><span class="step-no">3</span><div><b>기본값</b><div class="muted sm">구분이 없으면 <select id="upGubun" class="sm"><option>수입</option><option>지출</option></select>, 계정이 없으면 <select id="upAcc" class="sm"></select></div></div>
+            <button id="upGo">다시 읽기</button></div>
           <p class="muted sm mt8">은행 파일은 입금=수입, 출금=지출로 나누고, 보낸분 이름을 교인과 연결합니다. "김철수십일조"처럼 적힌 것은 이름과 헌금 종류로 나눕니다.
           한 번 확인해 등록한 이름·거래처는 기억해서 다음부터 같은 계정으로 자동 분류합니다. ([설정 → 자동분류]에서 지울 수 있음)<br>
-          올려도 바로 등록되지 않습니다. 아래 표에서 한 줄씩 확인하고 고친 뒤 [등록]을 누르세요. 이미 등록된 것과 같은 거래는 <b>중복 의심</b>으로 표시됩니다.</p>
+          파일을 고르면 <b>한 줄씩 확인 창</b>이 차례로 뜹니다. 이름·계정·금액을 확인하고 고칠 것은 고친 뒤 <b>Enter</b>(등록하고 다음)를 누르세요. 애매한 줄은 [건너뛰기]로 넘기면 아래 표에 남습니다. 이미 등록된 것과 같은 거래는 <b>중복 의심</b>으로 표시됩니다.</p>
         </div>
         <div id="upPrev"></div>
       </div>
@@ -149,7 +149,7 @@ VIEWS.entry = async () => {
   function applyAcc() {
     const on = !!selAcc;
     nameEl.disabled = amtEl.disabled = saveBtn.disabled = !on;
-    if (!on) { $("#selAccLab").innerHTML = "← 왼쪽에서 항목을 고르세요"; return; }
+    if (!on) { $("#selAccLab").innerHTML = "먼저 항목 목록에서 헌금·지출 항목을 고르세요"; return; }
     $("#selAccLab").innerHTML = `<span class="badge ${gubun === "수입" ? "in" : "out"}">${gubun}</span> <b>${esc(selAcc.관)} › ${esc(selAcc.목)}</b> <span class="muted">(${esc(selAcc.항)})</span>`;
     nameEl.placeholder = gubun === "수입" ? "이름 (교인 자동 연결) — 비우면 무명" : "지출 내용";
     $("#eNameHint").textContent = gubun === "수입" ? "이름 → Enter → 금액 → Enter 로 연속 입력" : "내용 → Enter → 금액 → Enter";
@@ -332,7 +332,7 @@ function setupExcelUpload(yno, accs, onAdded) {
       <div class="toolbar up-sum">
         ${[["", `전체 ${rows.length}`], ["정상", `정상 ${cnt("정상") + cnt("확인됨")}`], ["주의", `주의 ${cnt("주의")}`], ["중복의심", `중복 의심 ${cnt("중복의심")}`], ["확인필요", `확인 필요 ${cnt("확인필요")}`], ["등록됨", `등록됨 ${cnt("등록됨")}`]]
           .map(([k, lab]) => `<span class="chip ${filter === k ? "on" : ""}" data-f="${k}">${lab}</span>`).join("")}
-        <span class="sp"></span><label class="chk"><input type="checkbox" id="upAll"> 등록할 수 있는 줄 모두 고르기</label>
+        <span class="sp"></span>${rows.some(r => !r.done) ? `<button class="btn-sm" id="upReview">한 줄씩 확인</button>` : ""}<label class="chk"><input type="checkbox" id="upAll"> 등록할 수 있는 줄 모두 고르기</label>
         <button class="btn-green" id="upCommit" ${sel.length ? "" : "disabled"}>고른 ${sel.length}건 · ${fmt(sel.reduce((s, r) => s + r.금액, 0))}원 등록</button></div>
       <div class="scroll-y" style="max-height:60vh"><table class="tbl compact up-tbl"><thead><tr><th></th><th>행</th><th>날짜</th><th>구분</th><th>계정</th><th>이름 / 내역</th><th class="num">금액</th><th>확인할 점</th><th></th></tr></thead>
       <tbody>${vis.map(r => { const i = rows.indexOf(r); return `<tr class="${r.done ? "done-row" : r.상태 === "확인필요" ? "need-row" : ""}" data-i="${i}">
@@ -349,6 +349,7 @@ function setupExcelUpload(yno, accs, onAdded) {
         <td class="up-msg"><span class="badge ${STATUS[r.상태] || "gray"}">${r.상태}</span> ${esc((r.메시지 || []).join(" · "))}${(r.안내 || []).length ? `<div class="muted sm">${esc(r.안내.join(" · "))}</div>` : ""}</td>
         <td class="cen">${r.done ? "✓" : `<button class="btn-xs btn-line upOne" ${r.부족.length ? "disabled" : ""}>등록</button>`}</td></tr>`; }).join("")}</tbody></table></div>`;
     $$("[data-f]").forEach(c => c.onclick = () => { filter = c.dataset.f; draw(); });
+    const rv = $("#upReview"); if (rv) rv.onclick = () => review();
     $("#upAll").onchange = e => { rows.forEach(r => { if (!r.done && !r.부족.length) r.선택 = e.target.checked; }); draw(); };
     $("#upCommit").onclick = () => commit(rows.filter(r => r.선택 && !r.done && !r.부족.length));
     $$("#upPrev tr[data-i]").forEach(tr => {
@@ -367,17 +368,131 @@ function setupExcelUpload(yno, accs, onAdded) {
       const one = $(".upOne", tr); if (one) one.onclick = () => commit([r]);
     });
   }
-  async function commit(list) {
-    if (!list.length) return;
+  // ---------- 한 줄씩 확인 (대화상자) ----------
+  function review(startAt) {
+    const todo = () => rows.map((r, i) => i).filter(i => !rows[i].done && !rows[i].건너뜀);
+    let cur = startAt ?? todo()[0];
+    if (cur === undefined) { rows.forEach(r => delete r.건너뜀); cur = todo()[0]; }
+    if (cur === undefined) return toast("확인할 줄이 남아 있지 않습니다");
+    const startDone = rows.filter(r => r.done).length;
+    let busy = false;
+    const nextIdx = from => { for (let i = from + 1; i < rows.length; i++) if (!rows[i].done && !rows[i].건너뜀) return i; return undefined; };
+    const prevIdx = from => { for (let i = from - 1; i >= 0; i--) if (!rows[i].done) return i; return undefined; };
+    const finish = () => {
+      const reg = rows.filter(r => r.done).length - startDone, skip = rows.filter(r => !r.done).length;
+      rows.forEach(r => delete r.건너뜀);
+      $("#rvBox").innerHTML = `<div class="rv-end"><div class="rv-end-ic">✓</div>
+        <b>확인을 마쳤습니다</b><p>이번에 <b>${reg}건</b>을 등록했습니다.${skip ? `<br>건너뛴 <b>${skip}건</b>은 아래 표에 남아 있습니다. 표에서 고치거나 [한 줄씩 확인]을 다시 누르세요.` : ""}</p></div>
+        <div class="modal-foot"><button data-primary id="rvClose">닫기</button></div>`;
+      $("#rvClose").onclick = closeModal; setTimeout(() => $("#rvClose").focus(), 30);
+    };
+    const go = i => { if (i === undefined) return finish(); cur = i; render(); };
+    // 자주 쓰는 계정: 이 파일에서 많이 나온 것 → 흔한 헌금 이름 순으로 8개
+    const COMMON = ["주일헌금", "십일조", "감사헌금", "주정헌금", "건축헌금", "선교헌금", "구제헌금", "특별헌금"];
+    const quick = g => {
+      const cnt = {};
+      rows.forEach(x => { if (x.구분 === g && x.계정코드) cnt[x.계정코드] = (cnt[x.계정코드] || 0) + 1; });
+      const list = accs.filter(a => a.구분 === g);
+      const rank = a => (cnt[a.계정코드] || 0) * 100 + (COMMON.includes(a.목) ? 50 - COMMON.indexOf(a.목) : 0);
+      return list.filter(a => rank(a) > 0).sort((a, b) => rank(b) - rank(a)).slice(0, 8);
+    };
+    function render() {
+      const r = rows[cur];
+      recheck(r);
+      const pos = rows.filter(x => x.done).length;
+      const easy = rows.filter(x => !x.done && x !== r && !x.부족.length && (x.상태 === "정상" || x.상태 === "확인됨"));
+      const amtCls = r.구분 === "수입" ? "in" : "out";
+      const who = r.교인번호 && !(r.후보 && r.후보.length) ? `<span class="badge blue">교인 ${esc(r.교인번호)} · ${esc(memberName(r.교인번호))}</span>`
+        : r.구분 === "수입" && !(r.후보 && r.후보.length) ? `<span class="badge gray">${r.내역 ? "교인 아님 → 방문" : "이름 없음 → 무명"}</span>` : "";
+      const need = { 날짜: "날짜를 넣으세요", 계정: "계정(헌금 종류)을 고르세요", 금액: "금액을 넣으세요", 교인: "동명이인 중 누구인지 고르세요" };
+      $("#rvBox").innerHTML = `
+        <div class="rv-prog"><div style="width:${Math.round(pos / rows.length * 100)}%"></div></div>
+        <div class="rv-top"><span><b class="rv-no">${rows.indexOf(r) + 1}</b> / ${rows.length}줄</span>
+          <span class="muted sm">등록 ${pos} · 남음 ${rows.length - pos}</span>
+          <span class="badge ${STATUS[r.상태] || "gray"}">${esc(r.상태)}</span></div>
+        <div class="rv-src"><div class="muted sm">은행 파일 원래 내용 (${r.행}행)</div>
+          <div class="rv-src-line"><b>${esc(r.원문 || r.내역 || "(이름 없음)")}</b>${r.적요 ? ` <span class="muted">· ${esc(r.적요)}</span>` : ""}
+          <span class="rv-src-amt ${amtCls}">${r.구분 === "지출" ? "출금" : "입금"} ${fmt(r.금액)}원</span></div>
+          ${(r.메시지 || []).length || (r.안내 || []).length ? `<div class="rv-note">${esc([...(r.메시지 || []), ...(r.안내 || [])].join(" · "))}</div>` : ""}</div>
+        <div class="rv-form">
+          <label>날짜</label><input type="date" id="rvDate" value="${esc(r.날짜)}" class="${r.날짜 ? "" : "missing"}">
+          <label>구분</label><div class="seg" id="rvGub"><button class="${r.구분 === "수입" ? "on" : ""}" data-g="수입">수입</button><button class="${r.구분 === "지출" ? "on" : ""}" data-g="지출">지출</button></div>
+          <label>계정</label><div><select id="rvAcc" class="${r.계정코드 ? "" : "missing"}">${accOpts(r.구분, r.계정코드)}</select>
+            <div class="rv-quick">${quick(r.구분).map((a, k) => `<button class="chip ${String(a.계정코드) === String(r.계정코드) ? "on" : ""}" data-acc="${esc(a.계정코드)}"><kbd>${k + 1}</kbd>${esc(a.목)}</button>`).join("")}</div></div>
+          <label>${r.구분 === "수입" ? "이름" : "내용"}</label><div><div class="ac-wrap"><input id="rvName" value="${esc(r.내역)}" autocomplete="off" placeholder="${r.구분 === "수입" ? "비우면 무명" : "지출 내용"}"></div>
+            ${r.후보 && r.후보.length ? `<select id="rvCand" class="mt6 ${r.교인번호 || r.교인아님 ? "" : "missing"}"><option value="">동명이인 — 누구인가요?</option>${r.후보.map(c => `<option value="${c.교인번호}" ${c.교인번호 === r.교인번호 ? "selected" : ""}>${esc(c.성명)} ${c.교인번호} · ${esc(c.설명)}</option>`).join("")}<option value="__none" ${r.교인아님 ? "selected" : ""}>교인 아님 (방문)</option></select>` : ""}
+            <div class="mt6">${who}</div></div>
+          <label>금액</label><input id="rvAmt" class="right rv-amt" value="${fmt(r.금액)}" inputmode="numeric">
+        </div>
+        ${r.부족.length ? `<div class="rv-need">⚠ ${esc(r.부족.map(k => need[k]).join(" · "))}</div>` : ""}
+        <div class="modal-foot rv-foot">
+          <button class="btn-line" id="rvPrev" ${prevIdx(cur) === undefined ? "disabled" : ""}>‹ 이전</button>
+          <button class="btn-line" id="rvSkip">건너뛰기</button>
+          ${easy.length ? `<button class="btn-line" id="rvEasy" title="확인할 점이 없는 줄만 한꺼번에 등록합니다">정상 ${easy.length}건 한꺼번에</button>` : ""}
+          <span class="sp"></span>
+          <button class="btn-green" data-primary id="rvOk" ${r.부족.length ? "disabled" : ""}>등록하고 다음 › <small>Enter</small></button>
+        </div>`;
+      const box = $("#rvBox");
+      const upd = () => { recheck(r); render(); draw(); };
+      $("#rvDate", box).onchange = e => { r.날짜 = e.target.value; upd(); };
+      $$("#rvGub button", box).forEach(b => b.onclick = () => { if (r.구분 === b.dataset.g) return; r.구분 = b.dataset.g; r.계정코드 = ""; if (r.구분 === "지출") { r.교인번호 = ""; r.후보 = []; } upd(); });
+      const pickAcc = code => { r.계정코드 = code; r.선택 = !!code; upd(); setTimeout(() => $("#rvOk")?.focus(), 20); };
+      $("#rvAcc", box).onchange = e => pickAcc(e.target.value);
+      $$(".rv-quick [data-acc]", box).forEach(b => b.onclick = () => pickAcc(b.dataset.acc));
+      box.onkeydown = e => {
+        if (!/^[1-9]$/.test(e.key) || ["INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
+        const b = $$(".rv-quick [data-acc]", box)[+e.key - 1];
+        if (b) { e.preventDefault(); b.click(); }
+      };
+      $("#rvAmt", box).onchange = e => { r.금액 = parseAmt(e.target.value); upd(); };
+      const nm = $("#rvName", box);
+      nm.onchange = () => { if (nm.dataset.picked) return; r.내역 = nm.value.trim(); r.교인번호 = ""; r.후보 = [];
+        if (r.구분 === "수입" && r.내역) { const same = state.members.filter(m => m.성명 === r.내역 && m.재적구분 !== "사망자"); const act = same.filter(isActive);
+          if (act.length === 1 || same.length === 1) r.교인번호 = (act[0] || same[0]).교인번호; }
+        upd(); };
+      if (r.구분 === "수입") attachAC(nm, m => { nm.dataset.picked = "1"; r.내역 = m.성명; r.교인번호 = m.교인번호; r.후보 = []; r.교인아님 = false; upd(); });
+      const cd = $("#rvCand", box);
+      if (cd) cd.onchange = e => { r.교인아님 = e.target.value === "__none"; r.교인번호 = r.교인아님 ? "" : e.target.value; upd(); };
+      $("#rvPrev", box).onclick = () => go(prevIdx(cur));
+      $("#rvSkip", box).onclick = () => { r.건너뜀 = true; go(nextIdx(cur)); };
+      const ez = $("#rvEasy", box);
+      if (ez) ez.onclick = async () => {
+        if (!await askInline(`확인할 점이 없는 <b>${easy.length}건 · ${fmt(easy.reduce((s, x) => s + x.금액, 0))}원</b>을 한꺼번에 등록할까요?<br><span class="muted sm">중복 의심·주의·확인 필요 줄은 빼고 등록합니다.</span>`)) return render();
+        if (await commit(easy)) go(rows[cur].done ? nextIdx(cur) : cur); else render();
+      };
+      $("#rvOk", box).onclick = async () => {
+        if (busy || r.부족.length) return;
+        busy = true; $("#rvOk").disabled = true;
+        const ok = await commit([r], true);
+        busy = false;
+        if (ok) go(nextIdx(cur)); else render();
+      };
+      const first = r.부족.includes("계정") ? $("#rvAcc", box) : r.부족.includes("교인") ? cd : r.부족.includes("금액") ? $("#rvAmt", box) : $("#rvOk", box);
+      setTimeout(() => first?.focus(), 30);
+    }
+    function askInline(msg) {
+      return new Promise(res => {
+        $("#rvBox").innerHTML = `<div class="ask-msg">${msg}</div><div class="modal-foot"><button class="btn-line" id="aiNo">돌아가기</button><button class="btn-green" id="aiYes">등록</button></div>`;
+        $("#aiNo").onclick = () => res(false); $("#aiYes").onclick = () => res(true); setTimeout(() => $("#aiYes").focus(), 30);
+      });
+    }
+    modal("은행 내역 한 줄씩 확인", `<div id="rvBox"></div>`, null, { noFocus: true, onClose: () => { rows.forEach(r => delete r.건너뜀); draw(); } });
+    $("#modalBox").classList.add("rv-modal");
+    render();
+  }
+  async function commit(list, quiet) {
+    if (!list.length) return false;
     try {
       const res = await api("POST", "/api/transactions/bulk", { 장부번호: yno, items: list.map(r => ({ 행: r.행, 날짜: r.날짜, 구분: r.구분, 계정코드: r.계정코드,
         내역: r.내역, 교인번호: r.구분 === "수입" ? r.교인번호 : "", 금액: r.금액, 비고: r.비고, 원문: r.원문 })) });
       list.forEach(r => { r.done = true; r.선택 = false; r.상태 = "등록됨"; });
       onAdded(res.rows);
-      toast(`✓ ${res.건수}건 · ${fmt(res.합계)}원을 등록했습니다${res.기억 ? ` · 분류 ${res.기억}건 기억` : ""}`);
+      if (!quiet) toast(`✓ ${res.건수}건 · ${fmt(res.합계)}원을 등록했습니다${res.기억 ? ` · 분류 ${res.기억}건 기억` : ""}`);
       draw();
-    } catch (e) { oops(e); }
+      return true;
+    } catch (e) { oops(e); return false; }
   }
+  $("#upFile").onchange = () => { if ($("#upFile").files[0]) $("#upGo").click(); };
   $("#upGo").onclick = async () => {
     const f = $("#upFile").files[0];
     if (!f) return toast("올릴 엑셀 파일을 고르세요", true);
@@ -387,7 +502,7 @@ function setupExcelUpload(yno, accs, onAdded) {
       const d = await api("POST", "/api/fin/import/preview", fd);
       rows = d.rows; rows.forEach(recheck); filter = rows.some(r => r.상태 === "확인필요") ? "확인필요" : "";
       draw();
-      toast(`${rows.length}줄을 읽었습니다 — 확인한 뒤 [등록]을 누르세요`);
+      if (rows.length) review(); else toast("읽은 줄이 없습니다", true);
     } catch (e) { $("#upPrev").innerHTML = `<div class="result err">⚠ ${esc(e.message)}</div>`; }
   };
 }
