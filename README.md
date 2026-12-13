@@ -28,7 +28,7 @@
 
 ## 설치 (일반 사용자)
 
-1. [Releases](../../releases/latest)에서 **`ChurchManager-Setup-2.2.0.exe`**를 내려받아 더블클릭
+1. [Releases](../../releases/latest)에서 **`ChurchManager-Setup-2.2.1.exe`**를 내려받아 더블클릭
    ("Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행])
 2. 설치가 끝나면 프로그램이 열립니다 → 담당자에게 받은 아이디로 로그인 → **새 비밀번호로 바꾸기**
 3. SC2000을 쓰던 교회: 시작 메뉴의 **SC2000 백업 넣는 폴더**에 백업 파일(예: `B261108.rar`)을 넣고
@@ -57,7 +57,7 @@ python\python.exe tools\verify_backup.py DB\B261108.rar
 # 5) 배포 zip 만들기 → dist\church-manager-portable.zip
 powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1 -Zip
 
-# 6) 설치 파일 만들기 (Inno Setup 6 필요) → dist\교회관리프로그램_설치_2.2.0.exe
+# 6) 설치 파일 만들기 (Inno Setup 6 필요) → dist\교회관리프로그램_설치_2.2.1.exe
 powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
 

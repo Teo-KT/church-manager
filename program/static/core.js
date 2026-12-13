@@ -336,7 +336,7 @@ function passwordDialog(forced) {
 }
 
 function applyRole() {
-  $$("#nav a").forEach(a => { a.style.display = canView(a.dataset.view) ? "" : "none"; });
+  $$("#nav a").forEach(a => { a.style.display = canView(a.dataset.view) ? "" : "none"; a.title = a.textContent.trim(); });
   $$("#nav .nav-group").forEach(g => {
     let el = g.nextElementSibling, any = false;
     while (el && !el.classList.contains("nav-group")) { if (el.tagName === "A" && el.style.display !== "none") { any = true; break; } el = el.nextElementSibling; }
