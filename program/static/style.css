@@ -525,7 +525,7 @@ tr.done-row td { opacity: .5; }
 .rc-bar input[type=text], .rc-bar #rcQ { width: 170px; height: 32px; } .rc-bar select { height: 32px; padding: 4px 8px; }
 .rc-gap { flex: 1; }
 .rc-note > div { margin: 0 18px 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; background: var(--amber-soft); color: #7a4c05; }
-.rc-note > div.err { background: var(--red-soft); color: var(--red); }
+.rc-note > div.err { background: var(--red-soft); color: var(--red); } .rc-note > div.ok { background: var(--green-soft); color: var(--green); }
 .rc-scroll { flex: 1; overflow: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 120px; }
 .rc-tbl { min-width: 1040px; } .rc-tbl thead th { position: sticky; top: 0; z-index: 2; }
 .rc-tbl td { vertical-align: top; } .rc-tbl input:not([type=checkbox]) { height: 30px; padding: 3px 8px; font-size: 13px; }

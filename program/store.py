@@ -12,6 +12,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
+import util
 
 try:  # 고속 엑셀 리더 (있으면 10~30배 빠름, 없으면 openpyxl로 동작)
     from python_calamine import CalamineWorkbook
@@ -206,6 +207,8 @@ def _cell_value(v):
     if v is None:
         return ""
     if isinstance(v, str):
+        if "\r" in v:          # 엑셀 파일을 거치면 줄바꿈 앞에 \r이 붙는다. 그대로 두면 저장할 때마다 빈 줄이 는다.
+            v = util.one_newline(v)
         return v.strip() if v.strip() != v and "\n" not in v else v
     return v
 

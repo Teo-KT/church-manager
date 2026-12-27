@@ -113,5 +113,10 @@ def safe_name(s, maxlen=80):
     return (s or "보고서")[:maxlen]
 
 
+def one_newline(s):
+    """줄바꿈(\\r\\n, \\r\\r\\n, \\r)을 모두 \\n 하나로"""
+    return re.sub(r"\r+\n?", "\n", s)
+
+
 def has_hangul(s):
     return bool(re.search(r"[가-힣]", str(s or "")))

@@ -251,3 +251,49 @@ def test_print_view_leaves_ledger_unchecked(db):
     page = printview.render(os.path.join(REPORT_DIR, f), f, "시험교회")
     assert page.count('data-off="1"') == 1 and page.count('data-own="1"') == 2
     assert KIM in page and PARK in page
+
+
+# ---------- 교역자란(기도) 글에 적힌 번호 ----------
+@pytest.fixture()
+def notes(db):
+    keep = STORE.data["기도"]
+    STORE.data["기도"] = []
+
+    def add(code, title, text, day="2006-02-14"):
+        STORE.data["기도"].append({"일자": day, "교인번호": code, "제목": title, "내용": text, "비고": "", "_id": store.new_id()})
+    yield add
+    STORE.data["기도"] = keep
+
+
+ALL = ["000101", "000102", "000201", "000202", "000203"]
+
+
+def test_numbers_from_member_list_note(notes):
+    notes("000101", "성도신상자료", f"김목사 {KIM}\n이사모\n박집사  {PARK}\n최권사 {CHOI}\n모르는이 {rrn('800101', 1)}")
+    got, src = receipt.rrn_from_notes(ALL)
+    assert got == {"000101": KIM, "000201": PARK, "000202": CHOI}
+    assert src == [{"제목": "성도신상자료", "일자": "2006-02-14", "인원": 3}]
+    assert receipt.rrn_from_notes(["000201"])[0] == {"000201": PARK}
+
+
+def test_lone_number_needs_matching_birthday(notes):
+    notes("000201", "출생신고", f"박집사 아기 {rrn('240101', 3)}")       # 가족의 번호
+    notes("000202", "개인신상", f"주민번호 {CHOI}")
+    assert receipt.rrn_from_notes(ALL)[0] == {"000202": CHOI}
+
+
+def test_number_matching_birthday_wins_over_list(notes):
+    wrong = rrn("750622", 1)
+    notes("000101", "성도신상자료", f"김목사 {KIM}\n박집사 {wrong}\n최권사 {CHOI}", "2010-01-01")
+    assert receipt.rrn_from_notes(ALL)[0]["000201"] == wrong             # 하나뿐이면 쓰되, 검토에서 생일이 다르다고 알린다
+    notes("000201", "개인신상", PARK, "2005-01-01")
+    assert receipt.rrn_from_notes(ALL)[0]["000201"] == PARK
+
+
+def test_note_numbers_only_for_pastoral_accounts(notes, master, finance_user):
+    notes("000101", "성도신상자료", f"김목사 {KIM}\n박집사 {PARK}\n최권사 {CHOI}")
+    r = master.post("/api/receipt/plan", json={"year": Y}).get_json()
+    assert r["번호"]["000201"] == PARK and r["번호출처"][0]["인원"] == 3
+    raw = finance_user.post("/api/receipt/plan", json={"year": Y})
+    assert raw.get_json()["번호"] is None and raw.get_json()["번호출처"] == 3
+    assert PARK not in raw.get_data(as_text=True)

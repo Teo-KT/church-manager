@@ -2,7 +2,7 @@
 """기부금 영수증: 대상 고르기 · 가족 합산 묶기 · 발급 전 검토(성명·주소·주민등록번호)
 
 화면(발급 창)과 실제 발급(reports.rpt_receipt)이 이 모듈의 같은 규칙을 쓴다.
-주민등록번호는 요청에 실려 온 값을 검사만 하고, 데이터 파일이나 로그에 남기지 않는다.
+주민등록번호는 요청에 실려 온 값과 교역자란(기도 시트)에 이미 적혀 있는 값을 쓰기만 하고, 다른 곳에 새로 남기지 않는다.
 """
 import re
 from datetime import date
@@ -261,6 +261,39 @@ def parse_rrn_text(text, codes=None):
 
 
 # ================= 발급 전 검토 =================
+def rrn_from_notes(codes):
+    """교역자란(기도) 글에 적혀 있는 주민등록번호 → ({교인번호: 번호}, [{"제목", "일자", "인원"}])
+    번호가 셋 이상이면 '이름 번호' 명단으로 보고 이름으로 찾는다. 한두 개뿐인 글은 가족의 번호일 수도 있어서
+    글에 나온 이름이나 글 주인의 생일·성별이 번호와 맞을 때만 쓴다."""
+    codes, found, titles = set(codes), {}, {}
+
+    def fits(m, rrn):
+        birth, sex = rrn_birth(rrn)
+        return bool(m.get("생일")) and _same_birth(m, birth) and m.get("성별") in ("", None, sex)
+    for i, note in enumerate(sorted(STORE.data["기도"], key=lambda r: str(r["일자"]), reverse=True)):
+        text = f"{note['내용']}\n{note['비고']}"
+        nums = [format_rrn(x) for x in re.findall(r"(?<!\d)\d{6}\s*[-–—]?\s*\d{7}(?!\d)", text)]
+        nums = [x for x in nums if rrn_birth(x)]
+        if not nums:
+            continue
+        hits = {c: x for c, x in parse_rrn_text(text, codes)["ok"].items()
+                if x in nums and (len(nums) >= 3 or fits(STORE.member(c), x))}
+        owner = STORE.member(note["교인번호"])
+        for x in nums if owner else []:
+            if x not in hits.values() and fits(owner, x):
+                hits.setdefault(owner["교인번호"], x)
+        for c, x in hits.items():
+            if c not in codes:
+                continue
+            rank = (fits(STORE.member(c), x), -i)       # 생일이 맞는 번호, 그다음 최근 글
+            if c not in found or rank > found[c][0]:
+                found[c] = (rank, x, i)
+                titles[i] = (note["제목"], note["일자"])
+    used = [i for _, _, i in found.values()]
+    return ({c: x for c, (_, x, _) in found.items()},
+            [{"제목": titles[i][0], "일자": titles[i][1], "인원": used.count(i)} for i in sorted(set(used), key=lambda i: -used.count(i))])
+
+
 def check_name(name, m, names):
     if not name:
         return [(ERR, "성명이 없습니다")]

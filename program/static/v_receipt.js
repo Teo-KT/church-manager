@@ -1,7 +1,7 @@
 /* 교회관리 프로그램 — 기부금 영수증 발급 창
    대상 고르기 · 가족 합산(넣을 사람/뺄 사람) · 주민등록번호 · 발급 전 검토
    검토 규칙은 서버(receipt.py)에만 있고, 여기서는 고른 내용을 보내 결과를 보여 준다.
-   주민등록번호는 이 화면의 메모리에만 있다가 프로그램을 닫으면 사라진다. */
+   주민등록번호는 교역자란의 글에 있으면 불러와 채우고, 새로 넣은 값은 이 화면에만 있다가 프로그램을 닫으면 사라진다. */
 "use strict";
 
 const RC = {};      // 연도별로 고친 내용 (창을 닫았다 열어도 프로그램을 끌 때까지 유지)
@@ -23,6 +23,8 @@ async function openReceipt(year, detail, only) {
     fams.forEach(f => { st.fam[f.key] = st.fam[f.key] || { holder: "", out: new Set() }; });
   };
   load();
+  // 교역자란 글에서 찾은 번호로 빈칸을 채운다. 이 창에서 고치거나 지운 칸은 그대로 둔다.
+  Object.entries(plan.번호 || {}).forEach(([c, no]) => { if (!(c in st.rrn)) st.rrn[c] = no; });
   if (fresh) plan.교인.forEach(p => { if (p.재적구분 === "단체") st.off.add(p.교인번호); });
   if (only) plan.교인.forEach(p => { if (p.교인번호 === only) st.off.delete(only); else st.off.add(p.교인번호); });
 
@@ -71,6 +73,9 @@ async function openReceipt(year, detail, only) {
     const out = [];
     if (plan.빠진설정.length) out.push(`<div class="err">[설정 → 교회정보]의 <b>${plan.빠진설정.map(esc).join(", ")}</b> 항목이 비어 있어 발급할 수 없습니다.</div>`);
     if (plan.미연결.건수) out.push(`<div>교인번호가 연결되지 않은 헌금 <b>${plan.미연결.건수}건 ${fmt(plan.미연결.금액)}원</b>은 영수증에 들어가지 않습니다 (${plan.미연결.이름.map(esc).join(", ")}${plan.미연결.이름.length >= 8 ? " 등" : ""}). 넣으려면 [금전출납부]에서 교인을 연결하세요.</div>`);
+    const all = plan.교인.filter(p => p.건수 && p.재적구분 !== "단체"), got = all.filter(p => (plan.번호 || {})[p.교인번호]).length;
+    if (got) out.push(`<div class="ok">교역자란의 ${plan.번호출처.slice(0, 3).map(n => `<b>${esc(n.제목 || "제목 없는 글")}</b> (${esc(n.일자)})`).join(", ")}에 적힌 주민등록번호를 불러와, 헌금한 교인 ${all.length}명 중 <b>${got}명</b>의 빈칸을 채웠습니다.${all.length > got ? ` 나머지 ${all.length - got}명은 직접 넣어 주세요.` : ""}</div>`);
+    else if (!plan.번호 && plan.번호출처) out.push(`<div>교역자란의 글에 주민등록번호가 적혀 있습니다. 교역자란을 볼 수 있는 계정(마스터 등)으로 이 창을 열면 자동으로 채워집니다.</div>`);
     box("#rcNote").innerHTML = out.join("");
   };
 

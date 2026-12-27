@@ -16,6 +16,7 @@ import reports
 import receipt
 import printview
 import importer
+import sc2000
 import setup_excel
 
 APP_VERSION = "2.3.0"
@@ -1505,7 +1506,11 @@ def receipt_api(what):
     if not (year.isdigit() and len(year) == 4):
         return err("발급 연도를 선택하세요")
     if what == "plan":
-        return ok(**receipt.plan(year))
+        out = receipt.plan(year)
+        rrn, notes = receipt.rrn_from_notes([x["교인번호"] for x in out["교인"]])
+        if can(PASTORAL):
+            return ok(**out, 번호=rrn, 번호출처=notes)
+        return ok(**out, 번호=None, 번호출처=len(rrn))      # 교역자란을 볼 수 없는 계정에는 번호를 보내지 않는다
     if what == "check":
         try:
             groups = receipt.clean_groups(p.get("groups"))
@@ -1660,7 +1665,7 @@ def import_backup_route():
         os.remove(tmp)
         raise UserError(f"사진 폴더를 찾을 수 없습니다: {photo_dir}")
     try:
-        result = importer.import_backup(tmp, photo_dir=photo_dir)
+        result = importer.import_backup(tmp, photo_dir=photo_dir, name=os.path.basename(request.files["file"].filename or ""))
     finally:
         try:
             os.remove(tmp)
@@ -1677,7 +1682,7 @@ def import_local_list():
     files = []
     if os.path.isdir(folder):
         for f in sorted(os.listdir(folder), reverse=True):
-            if f.lower().endswith((".rar", ".zip")):
+            if f.lower().endswith((".rar", ".zip")) and f != os.path.basename(sc2000.BASE_ZIP):
                 p = os.path.join(folder, f)
                 files.append({"파일": f, "크기": os.path.getsize(p),
                               "시각": datetime.fromtimestamp(os.path.getmtime(p)).strftime("%Y-%m-%d %H:%M")})
@@ -1689,20 +1694,50 @@ def import_local_list():
     return ok(rows=files, 폴더=folder)
 
 
+def local_archive(name):
+    path = os.path.normpath(os.path.join(BASE, "DB", str(name)))
+    if not (path.startswith(os.path.normpath(BASE)) and path.lower().endswith((".rar", ".zip")) and os.path.isfile(path)):
+        raise UserError("백업 파일을 찾을 수 없습니다")
+    return path
+
+
 @app.route("/api/import/local", methods=["POST"])
 def import_local():
     p = body()
-    name = str(p.get("file", ""))
-    folder = os.path.join(BASE, "DB")
-    path = os.path.normpath(os.path.join(folder, name))
-    if not (path.startswith(os.path.normpath(BASE)) and path.lower().endswith((".rar", ".zip")) and os.path.isfile(path)):
-        raise UserError("백업 파일을 찾을 수 없습니다")
+    path = local_archive(p.get("file", ""))
     photo_dir = str(p.get("photo_dir", "")).strip() or None
     if photo_dir and not os.path.isdir(photo_dir):
         raise UserError(f"사진 폴더를 찾을 수 없습니다: {photo_dir}")
     result = importer.import_backup(path, photo_dir=photo_dir)
     ensure_users()
     return ok(**result)
+
+
+# ================= SC2000용 백업(rar) 만들기 =================
+@app.route("/api/sc2000/base")
+def sc2000_base():
+    return ok(바탕=sc2000.base_info())
+
+
+@app.route("/api/sc2000/export", methods=["POST"])
+def sc2000_export():
+    """바탕: 올린 파일 → DB 폴더의 파일 → 보관해 둔 것"""
+    if request.files.get("file"):
+        tmp = _save_upload(request.files["file"], (".rar", ".zip"), "sc2000_base_")
+        try:
+            return ok(**sc2000.export(tmp, os.path.basename(request.files["file"].filename or "")))
+        finally:
+            os.remove(tmp)
+    name = (request.get_json(silent=True) or {}).get("file")
+    return ok(**sc2000.export(local_archive(name) if name else None))
+
+
+@app.route("/api/sc2000/folder", methods=["POST"])
+def sc2000_folder():
+    os.makedirs(sc2000.OUT_DIR, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(sc2000.OUT_DIR)  # noqa
+    return ok()
 
 
 # ================= 백업·복원 =================
