@@ -66,7 +66,7 @@ async function api(method, path, body) {
   try { data = await res.json(); } catch (e) { data = { ok: false, error: `서버 응답 오류 (${res.status})` }; }
   if (res.status === 401 && path !== "/api/login") { setTimeout(() => location.reload(), 600); }
   if (!res.ok || data.ok === false) throw new Error(data.error || `오류 (${res.status})`);
-  if (method !== "GET") pollSave(true);
+  if (method !== "GET" && !path.startsWith("/api/receipt/")) pollSave(true);   // 영수증 검토는 저장하는 것이 없음
   return data;
 }
 const GET = p => api("GET", p);

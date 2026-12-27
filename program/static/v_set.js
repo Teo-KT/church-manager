@@ -7,6 +7,17 @@ function importResultHTML(d) {
     ${d.경고 && d.경고.length ? `<div class="mt8"><b>확인해 주세요</b><ul class="warn-list">${d.경고.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}</div>`;
 }
 
+function exportResultHTML(d) {
+  const gone = d.변경.some(r => r.삭제);
+  return `<div class="result ok"><b>✓ ${esc(d.파일)}을 만들었습니다</b> (${(d.크기 / 1048576).toFixed(1)}MB, 백업 폴더 안의 SC2000 폴더)
+    <div class="muted mt4">만든 파일을 다시 풀어 읽어 거래 ${fmt(d.거래건수)}건과 장부별 금액, 교적·출결 자료가 이 프로그램과 같은지 확인했습니다.</div>
+    ${d.변경.length ? `<div class="mt8"><b>${esc(d.바탕.이름)}과 달라진 자료</b></div><table class="tbl compact mt4"><thead><tr><th>자료</th><th class="num">추가</th><th class="num">변경</th><th class="num">빠짐</th></tr></thead>
+      <tbody>${d.변경.map(r => `<tr><td>${esc(r.자료)}</td><td class="num">${fmt(r.추가)}</td><td class="num">${fmt(r.변경)}</td><td class="num">${fmt(r.삭제)}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="mt8">${esc(d.바탕.이름)}과 달라진 자료가 없습니다.</div>`}
+    ${gone ? `<div class="mt4">'빠짐'은 SC2000 백업에는 있지만 이 프로그램에는 없는 자료입니다. 이 프로그램으로 옮긴 뒤에 SC2000에서 따로 입력한 것이 있다면 복원할 때 사라지니 먼저 확인하세요.</div>` : ""}
+    ${d.안내.length ? `<ul class="warn-list mt8">${d.안내.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`;
+}
+
 function setupWizardHTML(compact) {
   return `<div class="c-setup">
     <div class="setup-head"><svg class="setup-ic"><use href="#i-church"/></svg><div>
@@ -248,7 +259,7 @@ const SET_TABS = {
     }, { wide: true });
   },
   "데이터관리": async (box, rerender) => {
-    const [bk, loc] = await Promise.all([GET("/api/backups"), GET("/api/import/local")]);
+    const [bk, loc, sc] = await Promise.all([GET("/api/backups"), GET("/api/import/local"), GET("/api/sc2000/base")]);
     box.innerHTML = `
       <div class="grid g2">
         <fieldset class="set-group"><legend>백업</legend>
@@ -270,12 +281,33 @@ const SET_TABS = {
           <div class="toolbar mt8"><input type="file" id="impFile" accept=".rar,.zip"><button class="btn-line btn-sm" id="impGo">다른 파일 가져오기</button></div>
           <div id="impStat" class="muted mt8"></div><div id="impResult"></div></fieldset>
       </div>
+      <fieldset class="set-group"><legend>SC2000용 백업 만들기 (rar)</legend>
+        <p class="muted">지금 자료를 SC2000에서 복원할 수 있는 rar 백업 파일로 만듭니다. SC2000에서 만든 백업을 바탕으로 두고, 이 프로그램에서 달라진 내용만 고쳐 넣습니다. 이 프로그램의 자료는 바뀌지 않습니다.</p>
+        <div class="toolbar mt8"><label>바탕이 될 SC2000 백업 <select id="scBase">${opts([...(sc.바탕 ? [["", `보관해 둔 ${sc.바탕.이름} (${sc.바탕.시각})`]] : []), ...loc.rows.map(f => [f.파일, f.파일.replace("../", "")]), ["*", "다른 파일 고르기…"]], sc.바탕 ? "" : loc.rows[0]?.파일 || "*")}</select></label>
+          <input type="file" id="scFile" accept=".rar,.zip">
+          <button id="scGo">${icon("save")} rar 백업 만들기</button><button class="btn-line" id="scFolder">${icon("folder")} 폴더 열기</button></div>
+        <div class="muted mt8">SC2000에서 복원하면 SC2000의 자료가 이 파일의 내용으로 바뀝니다. 복원하기 전에 SC2000에서도 백업을 한 번 해 두세요.</div>
+        <div id="scStat" class="muted mt8"></div><div id="scResult"></div></fieldset>
       ${setupWizardHTML(false)}
       <fieldset class="set-group"><legend>그 밖에</legend>
         <div class="toolbar"><button class="btn-line" id="reloadBtn">엑셀에서 다시 읽기</button>
         <span class="muted">엑셀 파일을 직접 고쳤다면 눌러 주세요. 모든 자료는 <b>데이터</b> 폴더의 엑셀 파일(교적DB·재정DB·출결DB·설정DB·비품DB·거래내역)에 있습니다.
         엑셀로 직접 고칠 때는 프로그램을 쓰는 중에 파일을 열어 두지 말고, 첫 줄(제목)은 바꾸지 마세요.</span></div></fieldset>`;
     bindSetupWizard(null);
+    const scPick = () => $("#scFile").classList.toggle("hidden", $("#scBase").value !== "*");
+    $("#scBase").onchange = scPick; scPick();
+    $("#scFolder").onclick = () => api("POST", "/api/sc2000/folder").catch(oops);
+    $("#scGo").onclick = async () => {
+      const pick = $("#scBase").value, f = $("#scFile").files[0];
+      if (pick === "*" && !f) return toast("SC2000에서 만든 백업 파일(rar)을 고르세요", true);
+      let data = { file: pick };
+      if (pick === "*") { data = new FormData(); data.append("file", f); }
+      $("#scGo").disabled = true; $("#scResult").innerHTML = "";
+      $("#scStat").innerHTML = `<span class="spin"></span> 백업을 만들고 다시 읽어 확인하는 중입니다… 자료가 많으면 1분쯤 걸립니다.`;
+      try { const d = await api("POST", "/api/sc2000/export", data); $("#scResult").innerHTML = exportResultHTML(d); toast(`✓ ${esc(d.파일)}을 만들었습니다`); }
+      catch (e) { $("#scResult").innerHTML = `<div class="result err">⚠ ${esc(e.message)}</div>`; }
+      $("#scStat").textContent = ""; $("#scGo").disabled = false;
+    };
     $("#bkFolder").onclick = () => api("POST", "/api/backups/folder").catch(oops);
     $("#reloadBtn").onclick = async () => {
       try { const r = await api("POST", "/api/reload"); await refreshBoot(); toast("✓ 엑셀에서 다시 읽었습니다" + (r.경고.length ? "<br>⚠ " + r.경고.map(esc).join("<br>") : ""), !!r.경고.length, 8000); }

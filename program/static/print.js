@@ -17,7 +17,7 @@
   };
   const sheets = [...document.querySelectorAll("template.src")].map(t => ({
     t, name: t.dataset.name, foot: t.dataset.foot || "", plain: t.dataset.plain === "1",
-    w: +t.dataset.w || 700, land: t.dataset.land === "1", on: true,
+    w: +t.dataset.w || 700, land: t.dataset.land === "1", own: t.dataset.own === "1", on: t.dataset.off !== "1",
   }));
   const opt = { theme: mem.get("print.theme", "color"), orient: "auto", fit: "auto", foot: mem.get("print.foot", "1") === "1", zoom: "fit" };
   const AUTO_SHRINK = 0.85;   // 조금만 넘치면(15% 이내로 줄여 들어가면) 한 쪽에 맞춘다
@@ -123,16 +123,16 @@
     const box = $("#pages");
     box.innerHTML = "";
     const all = [];
-    sheets.filter(s => s.on).forEach(s => paginate(s).forEach(p => all.push({ p, s })));
+    sheets.filter(s => s.on).forEach(s => paginate(s).forEach((p, i, list) => all.push({ p, s, no: i + 1, of: list.length })));
     $("#measure").innerHTML = "";
     const n = all.length;
-    all.forEach(({ p, s }, k) => {
+    all.forEach(({ p, s, no, of }, k) => {
       box.append(p);
-      if (s.plain) return;            // 주소 라벨 등: 쪽 번호 없음
+      if (s.plain || (s.own && of === 1)) return;            // 주소 라벨, 한 쪽짜리 영수증: 쪽 번호 없음
       const f = document.createElement("div");
       f.className = "pfoot";
       const left = (s.foot ? [s.foot] : [D.church, D.title]).concat(multi ? [s.name] : []).filter(Boolean).map(esc).join(" · ");
-      f.innerHTML = `<span>${left}</span><span>${k + 1} / ${n}</span>`;
+      f.innerHTML = `<span>${left}</span><span>${s.own ? `${no} / ${of}` : `${k + 1} / ${n}`}</span>`;
       p.append(f);
     });
     if (!n) box.innerHTML = `<div class="blank">인쇄할 시트를 하나 이상 고르세요.</div>`;
@@ -169,7 +169,7 @@
 
   if (multi) {
     const list = $("#sheetList");
-    list.innerHTML = sheets.map((s, i) => `<label><input type="checkbox" data-i="${i}" checked> ${esc(s.name)}</label>`).join("");
+    list.innerHTML = sheets.map((s, i) => `<label><input type="checkbox" data-i="${i}" ${s.on ? "checked" : ""}> ${esc(s.name)}</label>`).join("");
     const cnt = () => { $("#sheetCnt").textContent = `${sheets.filter(s => s.on).length}/${sheets.length}`; };
     list.onchange = e => { const i = +e.target.dataset.i; if (!isNaN(i)) { sheets[i].on = e.target.checked; cnt(); layout(); } };
     const setAll = v => { sheets.forEach(s => s.on = v); list.querySelectorAll("input").forEach(x => x.checked = v); cnt(); layout(); };

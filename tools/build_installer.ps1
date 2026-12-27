@@ -1,7 +1,7 @@
 ﻿<#
   설치 파일(setup.exe) 만들기 — Inno Setup 6 필요
   1) python\ 런타임이 없으면 build_portable.ps1 로 만듭니다
-  2) installer\church-manager.iss 를 컴파일 → dist\교회관리프로그램_설치_버전.exe
+  2) installer\church-manager.iss 를 컴파일 → dist\ChurchManager-Setup-버전.exe
 #>
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

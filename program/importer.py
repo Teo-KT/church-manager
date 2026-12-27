@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """SC2000 백업(rar/zip) 가져오기: 압축 해제 → DBF 읽기 → 엑셀 DB 생성 → 다시 읽어 대조 → 교체"""
-import os, re, glob, shutil, zipfile, tempfile, subprocess
+import os, re, glob, shutil, stat, zipfile, tempfile, subprocess
 from collections import Counter, defaultdict
 from datetime import date, datetime
 
 import store
+import util
 from store import STORE, DATA_DIR, BACKUP_DIR, BASE, SCHEMA, new_id
 
 ENC = "cp949"
@@ -101,6 +102,17 @@ def locate_data_dir(root):
 _locate_data_dir = locate_data_dir
 
 
+def drop_folder(folder):
+    """임시 폴더 지우기 (SC2000 백업에는 읽기 전용 파일이 들어 있다)"""
+    def again(fn, path, _):
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            fn(path)
+        except OSError:
+            pass
+    shutil.rmtree(folder, onerror=again)
+
+
 # ================= DBF 읽기 =================
 def dbf_rows(path):
     if not path or not os.path.exists(path):
@@ -125,7 +137,7 @@ def s(v):
     if v is None:
         return ""
     if isinstance(v, str):
-        return v.strip()
+        return util.one_newline(v).strip()
     return v
 
 
@@ -190,16 +202,47 @@ def _find_extra(name, roots):
     return None
 
 
-def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
-    """SC2000 DBF 폴더(src) → 엑셀 데이터 폴더(out).
+def income_kind(g2, code, cont):
+    """수입의 유형. 원본에 표시가 없으면 교인번호와 이름으로 정한다"""
+    return {1: "성도", 2: "무명", 3: "방문"}.get(g2) or ("성도" if code else ("무명" if not cont else "방문"))
+
+
+def book_row(yno, my, trans):
+    """장부 한 줄과 안내. my: MON_YEAR 줄(없으면 None), trans: [(날짜, 비고의 계정 경로)]"""
+    year, seq = yno[:4], yno[4:]
+    dates = [x for x, _ in trans if x]
+    note = ""
+    if my:
+        title, sdate, fdate = s(my["TITLE"]), d(my["S_DATE"]), d(my["F_DATE"])
+        gubun = BOOK_GUBUN.get(n(my["GUBUN"]), "일반예산")
+        inlvl, outlvl, carry, bigo = n(my["IN"]) or 3, n(my["OUT"]) or 3, n(my["L_AMT"]), ""
+    else:
+        c = Counter(b.split("/")[0] for _, b in trans if b.split("/")[0])
+        gwan = c.most_common(1)[0][0] if c else ""
+        title = f"{year}년도 예산" if seq == "01" else (f"{year}년도 {gwan}" if gwan else f"{year}년도 장부{int(seq)}")
+        gubun = "일반예산" if seq == "01" else "목적헌금"
+        sdate, fdate, inlvl, outlvl, carry = "", "", 3, 3, 0
+        bigo = "장부 정보가 원본에 없어 거래 내용으로 복원"
+    y_start, y_end = f"{year}-01-01", f"{year}-12-31"
+    if not sdate or not fdate or sdate[:4] != year and fdate[:4] != year:
+        if sdate and fdate:
+            note = f"장부 {yno} '{title}'의 기간({sdate}~{fdate})이 연도와 맞지 않아 {year}년으로 보정했습니다."
+            bigo = (bigo + " / " if bigo else "") + f"원본 기간 {sdate}~{fdate}"
+        sdate, fdate = y_start, y_end
+    if dates:
+        sdate, fdate = min(sdate, min(dates)), max(fdate, max(dates))
+    return {"장부번호": yno, "연도": year, "장부명": title, "구분": gubun, "시작일": sdate, "종료일": fdate,
+            "전년이월": carry or "", "수입표시레벨": inlvl, "지출표시레벨": outlvl, "비고": bigo}, note
+
+
+def convert(src, keep=None, photo_dir=None, extra_roots=None, out=None):
+    """SC2000 DBF 폴더(src)를 읽어 프로그램 자료로 바꾼다 (파일은 쓰지 않고, 사진만 out에 복사).
 
     keep: 유지할 기존 자료 {"교회정보": {...}, "사용자": [...], "영수증발급": [...], "기념일": [...]}
-    반환: dict(report=[(파일, 시트, 건수)], warnings=[...], expected={yno: (건수, 수입, 지출)})
+    반환: (시트별 자료, 장부별 거래, 안내, {yno: (건수, 수입, 지출)})
     """
     keep = keep or {}
-    os.makedirs(out, exist_ok=True)
-    os.makedirs(os.path.join(out, "거래내역"), exist_ok=True)
-    warnings, report = [], []
+    warnings = []
     data = {sh: [] for sh in SCHEMA if sh != "거래"}
 
     # ---------- 원본 읽기 ----------
@@ -272,7 +315,7 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
                   {s(c["CONT"]) for c in codes if n(c["PAGE"]) in (1, 2, 4)}
     group_names.discard("")
     photo_src = photo_dir if photo_dir and os.path.isdir(photo_dir) else None
-    photo_out = os.path.join(out, "사진")
+    photo_out = os.path.join(out, "사진") if out else None
     photo_missing = 0
     groups_found = []
     for r in sorted(saints, key=lambda x: s(x["CODE"])):
@@ -316,7 +359,7 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
             cand = [os.path.join(photo_src, base)] if photo_src else []
             cand.append(pic)
             hit = next((c for c in cand if c and os.path.isfile(c)), None)
-            if hit:
+            if hit and photo_out:
                 os.makedirs(photo_out, exist_ok=True)
                 shutil.copy2(hit, os.path.join(photo_out, base))
                 m["사진경로"] = "사진/" + base
@@ -416,45 +459,16 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
         warnings.append(f"출결 {sum(unknown_wno.values())}건은 예배 코드를 찾지 못해 '기타모임'으로 넣었습니다.")
 
     # ---------- 4. 재정 ----------
-    def dominant_gwan(yno):
-        c = Counter()
-        for r in trans.get(yno, []):
-            b = s(r["BIGO"]).split("/")
-            if b and b[0]:
-                c[b[0]] += 1
-        return c.most_common(1)[0][0] if c else ""
-
     expected = {}
     trans_out = {}
     neg = 0
     dropped = []
     for yno in ynos:
-        year, seq = yno[:4], yno[4:]
         rows_t = trans.get(yno, [])
-        dates = [d(r["P_DATE"]) for r in rows_t if d(r["P_DATE"])]
-        my = monyear.get(yno)
-        if my:
-            title, sdate, fdate = s(my["TITLE"]), d(my["S_DATE"]), d(my["F_DATE"])
-            gubun = BOOK_GUBUN.get(n(my["GUBUN"]), "일반예산")
-            inlvl, outlvl, carry, bigo = n(my["IN"]) or 3, n(my["OUT"]) or 3, n(my["L_AMT"]), ""
-        else:
-            gwan = dominant_gwan(yno)
-            title = f"{year}년도 예산" if seq == "01" else (f"{year}년도 {gwan}" if gwan else f"{year}년도 장부{int(seq)}")
-            gubun = "일반예산" if seq == "01" else "목적헌금"
-            sdate, fdate, inlvl, outlvl, carry = "", "", 3, 3, 0
-            bigo = "장부 정보가 원본에 없어 거래 내용으로 복원"
-        y_start, y_end = f"{year}-01-01", f"{year}-12-31"
-        if not sdate or not fdate or sdate[:4] != year and fdate[:4] != year:
-            if sdate and fdate:
-                warnings.append(f"장부 {yno} '{title}'의 기간({sdate}~{fdate})이 연도와 맞지 않아 "
-                                f"{year}년으로 보정했습니다.")
-                bigo = (bigo + " / " if bigo else "") + f"원본 기간 {sdate}~{fdate}"
-            sdate, fdate = y_start, y_end
-        if dates:
-            sdate, fdate = min(sdate, min(dates)), max(fdate, max(dates))
-        data["장부"].append({"장부번호": yno, "연도": year, "장부명": title, "구분": gubun,
-                           "시작일": sdate, "종료일": fdate, "전년이월": carry or "",
-                           "수입표시레벨": inlvl, "지출표시레벨": outlvl, "비고": bigo})
+        book, note = book_row(yno, monyear.get(yno), [(d(r["P_DATE"]), s(r["BIGO"])) for r in rows_t])
+        data["장부"].append(book)
+        if note:
+            warnings.append(note)
         for r in sorted(accounts.get(yno, []), key=lambda x: (n(x["GUBUN"]), s(x["MNO"]))):
             mok = s(r["MONEY3"])
             if s(r.get("MONEY4")):
@@ -478,8 +492,7 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
             code = s(r["CODE"])
             cont = s(r["CONT"])
             if is_in:
-                g2 = n(r["GUBUN2"])
-                kind = {1: "성도", 2: "무명", 3: "방문"}.get(g2) or ("성도" if code else ("무명" if not cont else "방문"))
+                kind = income_kind(n(r["GUBUN2"]), code, cont)
             else:
                 kind = ""
             b = (s(r["BIGO"]).split("/") + ["", "", ""])[:3]
@@ -509,8 +522,18 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
                    "구입처": s(r["SHOP"]), "비고": s(r["BIGO"])}
                   for r in sorted(dbf_rows(_find_file(src, "BIPUM.DBF")), key=lambda x: s(x["CODE"]))]
 
-    # ---------- 쓰기 ----------
-    items = []
+    return data, trans_out, warnings, expected
+
+
+def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
+    """SC2000 DBF 폴더(src) → 엑셀 데이터 폴더(out). keep 은 convert 참고.
+
+    반환: dict(report=[(파일, 시트, 건수)], warnings=[...], expected={yno: (건수, 수입, 지출)})
+    """
+    os.makedirs(out, exist_ok=True)
+    os.makedirs(os.path.join(out, "거래내역"), exist_ok=True)
+    data, trans_out, warnings, expected = convert(src, keep, photo_dir, extra_roots, out)
+    items, report = [], []
     for fname, sheets in store.FILES.items():
         items.append((os.path.join(out, fname + ".xlsx"),
                       STORE._build_wb([(sh, data.get(sh, [])) for sh in sheets])))
@@ -522,7 +545,7 @@ def migrate(src, out, keep=None, photo_dir=None, extra_roots=None):
         for sh in sheets:
             if sh not in ("교회정보", "사용자", "영수증발급"):
                 report.append((fname, sh, len(data.get(sh, []))))
-    report.append(("거래내역", f"{len(ynos)}개 장부", sum(len(v) for v in trans_out.values())))
+    report.append(("거래내역", f"{len(trans_out)}개 장부", sum(len(v) for v in trans_out.values())))
     return {"report": report, "warnings": warnings, "expected": expected,
             "members": len(data["교인"])}
 
@@ -541,7 +564,7 @@ def verify(out, expected):
     return bad
 
 
-def import_backup(archive_path, photo_dir=None):
+def import_backup(archive_path, photo_dir=None, name=""):
     """백업 파일을 가져와 데이터 폴더를 교체한다. 요약 dict 반환."""
     STORE.flush()
     tmp = tempfile.mkdtemp(prefix="sc2000_import_")
@@ -590,6 +613,11 @@ def import_backup(archive_path, photo_dir=None):
         new_data = None
         shutil.rmtree(old, ignore_errors=True)
         STORE.reload()
+        import sc2000       # 서로 불러 쓰므로 여기서 부른다
+        try:
+            sc2000.save_base(src, name or os.path.basename(archive_path))
+        except OSError as e:
+            res["warnings"].append(f"SC2000용 백업을 만들 때 쓸 바탕 자료를 보관하지 못했습니다 ({e}).")
         tot_in = sum(v[1] for v in res["expected"].values())
         tot_out = sum(v[2] for v in res["expected"].values())
         tot_n = sum(v[0] for v in res["expected"].values())
@@ -597,7 +625,7 @@ def import_backup(archive_path, photo_dir=None):
                 "거래건수": tot_n, "수입합계": tot_in, "지출합계": tot_out, "장부수": len(res["expected"]),
                 "교인수": res["members"], "경고": res["warnings"], "이전백업": prev}
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        drop_folder(tmp)
         if new_data:
             shutil.rmtree(new_data, ignore_errors=True)
 # EOF-importer

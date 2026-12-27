@@ -1,4 +1,4 @@
-# 교회관리 프로그램 (Church Manager) 2.2
+# 교회관리 프로그램 (Church Manager) 2.4
 
 교적·재정·출결·심방을 한 곳에서 관리하는 **한국어 교회 관리 프로그램**입니다.
 설치 없이 실행되고, 모든 자료는 **엑셀 파일**로 저장됩니다. 보고서는 A4 인쇄 미리보기로 바로 인쇄하고, 같은 내용의 엑셀 파일도 함께 남습니다.
@@ -11,6 +11,7 @@
 
 - **설치 불필요** — 포터블 zip을 풀고 `실행.bat` 더블클릭 (파이썬 동봉, 관리자 권한 불필요)
 - **SC2000 자료 그대로** — 백업(rar/zip)을 읽고, 변환한 엑셀을 **다시 읽어 장부별 건수·금액을 원본과 대조**한 뒤에만 교체
+- **SC2000으로 되돌리기** — 고친 자료를 SC2000용 rar 백업으로 만들고, 만든 파일을 다시 읽어 대조
 - **빠른 헌금 입력** — 이름 → `Enter` → 금액 → `Enter` 반복 (한 건 약 0.1초), 명단 붙여넣기
 - **엑셀로 올리고 확인 후 등록** — 재정(은행 거래내역 포함)·교인 엑셀을 올리면 미리보기에서 줄마다 확인·수정한 뒤 등록, 중복 의심 자동 표시
 - **재정 현황 화면** — 계표(일·주·월·연·기간) · 예산대비 · 전년대비를 관/항/목 단계로 바로 확인
@@ -28,7 +29,7 @@
 
 ## 설치 (일반 사용자)
 
-1. [Releases](../../releases/latest)에서 **`ChurchManager-Setup-2.2.1.exe`**를 내려받아 더블클릭
+1. [Releases](../../releases/latest)에서 **`ChurchManager-Setup-2.4.0.exe`**를 내려받아 더블클릭
    ("Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행])
 2. 설치가 끝나면 프로그램이 열립니다 → 담당자에게 받은 아이디로 로그인 → **새 비밀번호로 바꾸기**
 3. SC2000을 쓰던 교회: 시작 메뉴의 **SC2000 백업 넣는 폴더**에 백업 파일(예: `B261108.rar`)을 넣고
@@ -57,7 +58,7 @@ python\python.exe tools\verify_backup.py DB\B261108.rar
 # 5) 배포 zip 만들기 → dist\church-manager-portable.zip
 powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1 -Zip
 
-# 6) 설치 파일 만들기 (Inno Setup 6 필요) → dist\교회관리프로그램_설치_2.2.1.exe
+# 6) 설치 파일 만들기 (Inno Setup 6 필요) → dist\ChurchManager-Setup-2.4.0.exe
 powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
 
@@ -71,12 +72,15 @@ program/
 ├── store.py        # 엑셀 DB 계층 (제목 행 기준 읽기, 값 정규화, 대기본+백그라운드 저장)
 ├── finance.py      # 재정 집계 (화면과 보고서가 같은 계산 사용)
 ├── importer.py     # SC2000 백업 → 엑셀 변환 + 다시 읽어 대조
+├── sc2000.py       # 엑셀 자료 → SC2000용 백업(rar): 바탕 백업에서 달라진 줄만 고치고 다시 읽어 대조
+├── foxfile.py      # DBF·FPT·CDX 쓰기, 저장 방식 RAR 쓰기
+├── receipt.py      # 기부금영수증 대상·가족 합산·발급 전 검토 규칙
 ├── reports.py      # 엑셀 보고서 (A4 인쇄 설정, 기부금영수증 발급대장)
 ├── printview.py    # 보고서 엑셀 → A4 인쇄 미리보기 HTML (/print/<파일>, static/print.css·print.js)
 ├── setup_excel.py  # 처음 시작하기 서식 생성·반영
 ├── util.py         # 날짜·주차·음력·파일명 도우미
 ├── bin/UnRAR.exe   # RAR 해제 (RARLAB 프리웨어)
-└── static/         # 화면 (core.js 공통 · v_fin 재정 · v_mem 교적 · v_rep 보고서 · v_set 설정)
+└── static/         # 화면 (core.js 공통 · v_fin 재정 · v_mem 교적 · v_rep 보고서 · v_receipt 영수증 발급 · v_set 설정)
 tests/              # pytest — fixture_dbf.py 가 가짜 SC2000 백업을 만든다
 tools/              # build_portable.ps1, verify_backup.py
 ```
