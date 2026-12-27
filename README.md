@@ -71,12 +71,13 @@ program/
 ├── store.py        # 엑셀 DB 계층 (제목 행 기준 읽기, 값 정규화, 대기본+백그라운드 저장)
 ├── finance.py      # 재정 집계 (화면과 보고서가 같은 계산 사용)
 ├── importer.py     # SC2000 백업 → 엑셀 변환 + 다시 읽어 대조
+├── receipt.py      # 기부금영수증 대상·가족 합산·발급 전 검토 규칙
 ├── reports.py      # 엑셀 보고서 (A4 인쇄 설정, 기부금영수증 발급대장)
 ├── printview.py    # 보고서 엑셀 → A4 인쇄 미리보기 HTML (/print/<파일>, static/print.css·print.js)
 ├── setup_excel.py  # 처음 시작하기 서식 생성·반영
 ├── util.py         # 날짜·주차·음력·파일명 도우미
 ├── bin/UnRAR.exe   # RAR 해제 (RARLAB 프리웨어)
-└── static/         # 화면 (core.js 공통 · v_fin 재정 · v_mem 교적 · v_rep 보고서 · v_set 설정)
+└── static/         # 화면 (core.js 공통 · v_fin 재정 · v_mem 교적 · v_rep 보고서 · v_receipt 영수증 발급 · v_set 설정)
 tests/              # pytest — fixture_dbf.py 가 가짜 SC2000 백업을 만든다
 tools/              # build_portable.ps1, verify_backup.py
 ```

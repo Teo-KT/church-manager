@@ -45,10 +45,8 @@ VIEWS.reports = async () => {
         <span class="muted">교인번호가 있는 헌금만 들어가고, [설정 → 교회정보 → 영수증 제외 관](기본: 자본수입)은 빠집니다.</span></p>
         <div class="rep-form"><select id="rcY">${opts(years, thisY - 1)}</select>
           <select id="rcD">${opts([["월별", "월별 합계"], ["건별", "건별 내역"]])}</select>
-          <label class="chk"><input type="checkbox" id="rcF"> 가정 합산 (대표 1장)</label>
-          ${memberPick("rcM")}<input id="rcR" placeholder="주민번호 (한 명 발급 시)" style="width:150px">
-          <button class="btn-sm" id="rcGo">발급</button><button class="btn-sm btn-line" id="rcBatch">주민번호 붙여넣기…</button></div>
-        <div class="muted sm mt4">교인을 비우면 해당 연도 헌금자 전체를 한 파일(교인별 시트)로 만듭니다. 주민번호는 프로그램에 저장되지 않고 이번 파일에만 인쇄됩니다.</div></div>`,
+          ${memberPick("rcM")}<button class="btn-sm" id="rcGo">발급 창 열기</button></div>
+        <div class="muted sm mt4">발급 창에서 받을 교인을 고르고(처음에는 모두 선택), 가족 합산과 주민등록번호·주소를 확인한 뒤 한 번에 인쇄합니다. 이름을 넣고 열면 그 교인만 선택됩니다.</div></div>`,
     "명부·출석": () => `
       ${card("교인 명부", "재적구분별 명부 (전출자·사망자 명부 포함)",
         `<select id="mbG">${opts(["활동교인", "등록교인", "새신자", "전도대상", "불출석", "비등록", "타교회", "전출자", "사망자", "과거교인", "전체"])}</select>
@@ -136,32 +134,13 @@ VIEWS.reports = async () => {
   on("lgGo", () => genReport("ledger", { book: v("lgB") }, "금전출납부"));
   // 기부금 영수증
   const rcM = $("#rcM");
-  let rrns = {};
   if (rcM) {
     attachAC(rcM, m => { rcM.value = m.성명; rcM.dataset.code = m.교인번호; }, { all: true });
     rcM.addEventListener("input", () => delete rcM.dataset.code);
     on("rcGo", () => {
       if (rcM.value.trim() && !rcM.dataset.code) return toast("교인을 목록에서 고르세요", true);
-      genReport("receipt", { year: v("rcY"), detail: v("rcD"), family: $("#rcF").checked, codes: rcM.dataset.code ? [rcM.dataset.code] : [], rrn: v("rcR").trim(), rrns }, "기부금 영수증");
+      openReceipt(v("rcY"), v("rcD"), rcM.value.trim() ? rcM.dataset.code : "");
     });
-    on("rcBatch", () => modal("주민번호 붙여넣기", `<p class="muted">엑셀에서 「이름(또는 교인번호) · 주민번호」 두 칸을 복사해 붙여 넣으세요. 이번 발급에만 쓰이고 저장되지 않습니다.</p>
-      <textarea id="rrnText" rows="10" class="w100" placeholder="홍길동  750621-1234567&#10;000102  620203-2234567"></textarea><div id="rrnPrev" class="muted mt8"></div>
-      <div class="modal-foot"><button class="btn-line" onclick="closeModal()">취소</button><button id="rrnOk" data-primary>적용</button></div>`, box => {
-      const parse = () => {
-        const out = {}, bad = [];
-        $("#rrnText").value.split("\n").forEach(ln => {
-          const p = ln.trim().split(/[\t ,]+/); if (p.length < 2) return;
-          const key = p[0], rrn = p.slice(1).join("");
-          const m = /^\d{6}$/.test(key) ? memberOf(key) : state.members.filter(x => x.성명 === key);
-          const one = Array.isArray(m) ? (m.length === 1 ? m[0] : null) : m;
-          if (one) out[one.교인번호] = rrn; else bad.push(key);
-        });
-        $("#rrnPrev").innerHTML = `${Object.keys(out).length}명 연결${bad.length ? ` · <span class="warn-hint">찾지 못함/동명이인: ${bad.map(esc).join(", ")}</span>` : ""}`;
-        return out;
-      };
-      $("#rrnText", box).oninput = parse;
-      $("#rrnOk", box).onclick = () => { rrns = parse(); closeModal(); toast(`주민번호 ${Object.keys(rrns).length}명 적용 — [발급]을 누르세요`); };
-    }));
   }
   // 명부·출석
   on("mbGo", () => genReport("members", { gubun: v("mbG"), area: v("mbA") }, `${v("mbG")} 명부`));

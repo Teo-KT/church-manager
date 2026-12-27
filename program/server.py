@@ -13,6 +13,7 @@ import util
 import finance
 import bulk
 import reports
+import receipt
 import printview
 import importer
 import setup_excel
@@ -199,6 +200,7 @@ RULES = [
     ({"POST", "PUT", "DELETE"}, "/api/books", {"books"}),
     ({"GET"}, "/api/reports/list", {"reports"} | FIN | MEM),
     ({"POST"}, "/api/reports/", "check"),
+    ({"POST"}, "/api/receipt/", "check"),
     ({"GET"}, "/download/", "check"),
     ({"GET"}, "/print/", "check"),
     ({"GET"}, "/api/rows/심방", PASTORAL),
@@ -461,6 +463,8 @@ def rename_codes(mapping):
         for r in STORE.data.get(sh, []):
             if r.get("교인번호") in mapping:
                 r["교인번호"] = mapping[r["교인번호"]]
+            if sh == "영수증발급" and receipt.merged_codes(r):   # 비고에 적힌 합산 가족의 번호
+                r["비고"] = "합산: " + ", ".join(mapping.get(c, c) for c in receipt.merged_codes(r))
     changed = []
     for b in STORE.books_sorted():
         yno = str(b["장부번호"])
@@ -1489,6 +1493,29 @@ def report_gen(rtype):
         return err("이 보고서를 만들 권한이 없습니다", 403)
     fname = reports.generate(rtype, body())
     return ok(file=fname)
+
+
+# ----- 기부금 영수증 발급 창 (발급 자체는 /api/reports/receipt) -----
+@app.route("/api/receipt/<what>", methods=["POST"])
+def receipt_api(what):
+    if not report_allowed("receipt"):
+        return err("기부금 영수증을 다룰 권한이 없습니다", 403)
+    p = body()
+    year = str(p.get("year") or "")
+    if not (year.isdigit() and len(year) == 4):
+        return err("발급 연도를 선택하세요")
+    if what == "plan":
+        return ok(**receipt.plan(year))
+    if what == "check":
+        try:
+            groups = receipt.clean_groups(p.get("groups"))
+        except receipt.GroupError as e:
+            return err(e)
+        return ok(결과=receipt.check(year, groups, p.get("with_rrn", True) is not False))
+    if what == "rrn":
+        got = receipt.parse_rrn_text(p.get("text"), [x["교인번호"] for x in receipt.plan(year)["교인"]])
+        return ok(연결=got["ok"], 못찾음=got["bad"])
+    return err("없는 기능입니다", 404)
 
 
 @app.route("/download/<path:fname>")

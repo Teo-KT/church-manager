@@ -11,6 +11,7 @@ import store
 from store import STORE, REPORT_DIR, is_active, to_int
 import util
 import finance
+import receipt
 
 
 class ReportError(ValueError):
@@ -687,72 +688,47 @@ def rpt_ledger(p):
 
 
 # ================= 기부금 영수증 =================
-def _receipt_excluded(t):
-    ex = [x.strip() for x in str(STORE.setting("영수증제외관", "자본수입")).split(",") if x.strip()]
-    if t["관"] in ex:
-        return True
-    return "이월" in f"{t['목']}{t['내역']}" and not t["교인번호"]
-
-
-def receipt_targets(year, family=False):
-    """{기부자키: {"code", "name", "rows"}} — 영수증 대상 헌금 (제외 관·이월 제외, 교인번호 있는 수입)"""
-    out = {}
-    for yno, t in STORE.all_transactions():
-        if t["구분"] != "수입" or not t["교인번호"] or str(t["날짜"])[:4] != year or _receipt_excluded(t):
-            continue
-        m = STORE.member(t["교인번호"])
-        if family and m:
-            fam = [x for x in STORE.data["교인"] if x["가족번호"] == m["가족번호"]]
-            head = next((x for x in fam if x["가족관계"] == "본인"), None) or sorted(fam, key=lambda x: x["교인번호"])[0]
-            key = head["교인번호"]
-        else:
-            key = t["교인번호"]
-        out.setdefault(key, []).append(t)
-    return out
-
-
-def _serial(year, code, name, total):
-    """같은 해 같은 기부자는 다시 발급해도 같은 일련번호"""
-    log = STORE.data.setdefault("영수증발급", [])
-    rec = next((r for r in log if str(r["연도"]) == year and r["교인번호"] == code), None)
-    if rec is None:
-        seqs = [to_int(str(r["일련번호"]).split("-")[-1], 0) for r in log if str(r["연도"]) == year]
-        rec = {"일련번호": f"{year}-{(max(seqs, default=0) + 1):04d}", "연도": year, "교인번호": code,
-               "_id": store.new_id()}
-        log.append(rec)
-    rec.update({"성명": name, "금액": total, "발급일": date.today().isoformat()})
-    return rec["일련번호"]
+def _receipt_groups(p, dona):
+    """묶음을 직접 주지 않은 호출: codes(비우면 그해 헌금자 전체)와 family(가족 전부를 대표 한 장에)로 만든다"""
+    rrns = {store.norm_code(k, 6): v for k, v in (p.get("rrns") or {}).items()}
+    codes = [store.norm_code(c, 6) for c in (p.get("codes") or []) if c]
+    if p.get("rrn") and len(codes) == 1:
+        rrns[codes[0]] = p["rrn"]
+    key = receipt.default_holder if p.get("family") else (lambda c: c)
+    want = {key(c) for c in codes}
+    by = {}
+    for c in dona:
+        if not want or key(c) in want:
+            by.setdefault(key(c), []).append(c)
+    return receipt.clean_groups([{"holder": h, "members": by[h], "rrn": rrns.get(h, "")} for h in sorted(by)])
 
 
 def rpt_receipt(p):
     year = str(p.get("year") or "")
     if not (year.isdigit() and len(year) == 4):
         raise ReportError("발급 연도를 선택하세요")
-    need = {"교회명": church(), "주소": STORE.setting("주소"), "고유번호": STORE.setting("고유번호"),
-            "담임목사": STORE.setting("담임목사")}
-    missing = [k for k, v in need.items() if not str(v or "").strip()]
+    missing = receipt.missing_church()
     if missing:
         raise ReportError("기부금영수증에 필요한 교회 정보가 비어 있습니다: " + ", ".join(missing)
                           + " — [설정 → 교회정보]에서 입력하세요.")
-    family = bool(p.get("family"))
     detail = p.get("detail") or "월별"
-    codes = [store.norm_code(c, 6) for c in (p.get("codes") or []) if c]
-    rrns = {store.norm_code(k, 6): str(v).strip() for k, v in (p.get("rrns") or {}).items()}
-    if p.get("rrn") and len(codes) == 1:
-        rrns[codes[0]] = str(p["rrn"]).strip()
-    targets = receipt_targets(year, family)
-    if codes:
-        if family:
-            heads = set()
-            for c in codes:
-                m = STORE.member(c)
-                fam = [x for x in STORE.data["교인"] if m and x["가족번호"] == m["가족번호"]]
-                head = next((x for x in fam if x["가족관계"] == "본인"), None) or (sorted(fam, key=lambda x: x["교인번호"])[0] if fam else None)
-                heads.add(head["교인번호"] if head else c)
-            codes = sorted(heads)
-        keys = [c for c in codes if c in targets]
+    with_rrn = p.get("with_rrn", True) is not False
+    dona = receipt.donations(year)
+    if p.get("groups") is not None:      # 발급 창에서 고른 묶음
+        try:
+            groups = receipt.clean_groups(p["groups"])
+        except receipt.GroupError as e:
+            raise ReportError(str(e))
+        if not groups:
+            raise ReportError("영수증을 받을 교인을 한 명 이상 고르세요")
+        bad = {c: [x["말"] for x in lst if x["수준"] == receipt.ERR]
+               for c, lst in receipt.check(year, groups, with_rrn).items()}
+        bad = {c: msgs for c, msgs in bad.items() if msgs}
+        if bad and not p.get("allow_incomplete"):
+            lines = [f"{STORE.member_name(c) or c}: {', '.join(msgs)}" for c, msgs in list(bad.items())[:5]]
+            raise ReportError(f"고쳐야 할 영수증이 {len(bad)}장 있습니다. " + " / ".join(lines))
     else:
-        keys = sorted(targets)
+        groups = _receipt_groups(p, dona)
     church_name, addr, biz = church(), STORE.setting("주소"), STORE.setting("고유번호")
     pastor = STORE.setting("담임목사")
     dcode = STORE.setting("기부금코드", "41")
@@ -764,17 +740,18 @@ def rpt_receipt(p):
     wb.remove(wb.active)
     used_titles = set()
     issued = 0
-    skipped = []
-    for code in keys:
-        rows = targets[code]
+    issued_codes, skipped = [], []
+    for g in groups:
+        code = g["holder"]
+        rows = receipt.rows_of(g, dona)
         total = sum(t["금액"] for t in rows)
-        m = STORE.member(code) or {}
-        name = m.get("성명") or _name(code)
+        name = g["name"] or _name(code)
         if total <= 0:
             skipped.append(name)
             continue
         issued += 1
-        serial = _serial(year, code, name, total)
+        serial = receipt.record(year, code, name, total, [c for c in g["members"] if c in dona])
+        issued_codes.append(code)
         title = util.safe_name(name, 25)
         while title in used_titles:
             title = title[:22] + f"_{len(used_titles)}"
@@ -812,11 +789,11 @@ def rpt_receipt(p):
         box(r, 1, "성명(법인명)", bold=True, fill=GF, span=2)
         box(r, 3, name, span=2)
         box(r, 5, "주민등록번호\n(사업자등록번호)", bold=True, fill=GF, size=8.5)
-        box(r, 6, rrns.get(code, ""), span=3)
+        box(r, 6, g["rrn"] if with_rrn else "", span=3)
         ws.row_dimensions[r].height = 28
         r += 1
         box(r, 1, "주소(소재지)", bold=True, fill=GF, span=2)
-        box(r, 3, m.get("주소", ""), span=6, align=LEFT_WRAP)
+        box(r, 3, g["addr"], span=6, align=LEFT_WRAP)
         ws.row_dimensions[r].height = 24
         r += 1
         box(r, 1, "② 기부금 단체", bold=True, fill=GF, span=NC, align=LEFT)
@@ -913,19 +890,21 @@ def rpt_receipt(p):
                           + (f" (합계가 0 이하: {', '.join(skipped[:5])})" if skipped else ""))
     # 발급대장 시트
     ws = wb.create_sheet("발급대장", 0)
-    sh = Sheet(ws, 5)
-    sh.widths([14, 10, 14, 16, 12])
+    sh = Sheet(ws, 6)
+    sh.widths([12, 10, 12, 15, 12, 34])
     sh.title(f"{church_name} {year}년 기부금영수증 발급대장", f"발급일 {date.today().isoformat()}")
-    sh.head(["일련번호", "교인번호", "성명", "기부금액", "발급일"])
+    sh.head(["일련번호", "교인번호", "성명", "기부금액", "발급일", "비고"])
     total_all = 0
     for r0 in sorted([x for x in STORE.data["영수증발급"] if str(x["연도"]) == year], key=lambda x: x["일련번호"]):
         total_all += to_int(r0["금액"], 0)
-        sh.row([r0["일련번호"], r0["교인번호"], r0["성명"], to_int(r0["금액"], 0), r0["발급일"]],
-               ["c", "c", None, "n", "c"])
-    sh.row(["합계", "", "", total_all, ""], [None, None, None, "n", None], fill=LIGHT, bold=True)
+        merged = receipt.merged_codes(r0)
+        note = "합산: " + ", ".join(_name(c) for c in merged) if merged else str(r0.get("비고") or "")
+        sh.row([r0["일련번호"], r0["교인번호"], r0["성명"], to_int(r0["금액"], 0), r0["발급일"], note],
+               ["c", "c", None, "n", "c", None])
+    sh.row(["합계", "", "", total_all, "", ""], [None, None, None, "n", None, None], fill=LIGHT, bold=True)
     sh.footer()
     STORE.save_file("설정DB")
-    label = STORE.member_name(keys[0]) if len(keys) == 1 else f"{issued}명"
+    label = _name(issued_codes[0]) if issued == 1 else f"{issued}명"
     return _save(wb, f"기부금영수증_{year}년_{label}")
 
 

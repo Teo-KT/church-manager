@@ -370,6 +370,10 @@ def render(path, fname=None, church="", embed=False, inline_assets=False):
         foot = " · ".join(x for x in (rd.title_text, rd.sub_text) if x)
         # 제목도 머리글도 없는 시트(주소 라벨)는 라벨 용지에 쪽 번호가 찍히지 않게 한다
         plain = ' data-plain="1"' if (not rd.title_text and "<thead>" not in inner) else ""
+        if ws.title == "발급대장" and len(wb.worksheets) > 1:
+            plain += ' data-off="1"'      # 교회 보관용이라 교인에게 줄 영수증과 함께 인쇄하지 않게
+        if rd.title_text.replace(" ", "") == "기부금영수증":
+            plain += ' data-own="1"'      # 쪽 번호를 교인마다 따로 (한 쪽이면 쪽 번호 없음)
         sheets.append(
             f'<template class="src" data-i="{i}" data-name="{html.escape(ws.title)}" data-w="{rd.total_w}"'
             f' data-land="{1 if land else 0}" data-foot="{html.escape(foot)}"{plain}>{inner}</template>')
